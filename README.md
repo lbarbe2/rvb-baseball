@@ -15,7 +15,10 @@ This is the first of the planned minigames for the Red vs Blue party game.
    - the **batter** drags a level bat, shaped like a real one (thin handle, thick barrel),
      whose green circle must stay inside the box;
    - neither sees the other's pick until the reveal animation.
-7. Sides switch once every player on both teams has had a turn. The smaller team
+7. Teammates who aren't pitching or batting can send quick tips to their own team with
+   the 💬 button. The tips show as chat bubbles on their team's side, and the other team
+   never sees them.
+8. Sides switch once every player on both teams has had a turn. The smaller team
    repeats random players. Each half and each round draws new random pairs
    (the same rivals can meet again).
 
@@ -36,13 +39,13 @@ These fill gaps in the design and are easy to change in `js/geometry.js` and `js
   yellow, and yellow as part of the bat, so a ball split between green and yellow still
   counts as a good hit.
 - **Foul:** the ball touches the red edge or the red handle (where the hands grip, down to
-  the knob) without being mostly on the rest of the bat.
-  The same pair goes again. **Two fouls in a row count as a miss** (pitcher's team +3).
+  the knob) without being mostly on the rest of the bat. A foul gives no points to either
+  side, and the next pair is up.
 - **Timer:** 15 seconds to pick by default (host can set 5 to 60). If time runs out,
   the game uses where the player last left their shadow, or a random spot if they never moved it.
 - The starter team pitches first in every round.
-- With random guesses the bat touches the ball about 3 times in 10 and scores about
-  1 time in 7, so pitchers still score most points. Both teams pitch equally often, so it stays fair.
+- With random guesses the bat touches the ball about 4 times in 10 and scores about
+  1 time in 6, so pitchers still score most points. Both teams pitch equally often, so it stays fair.
 
 ## How phones connect (no accounts)
 
@@ -91,6 +94,6 @@ JSDOM_DIR=<folder with node_modules/jsdom> node test/ui-smoke.mjs   # plays a pr
 
 A real strike zone is about 17 in wide (the width of home plate) and about 2 ft tall.
 A bat is usually 33-34 in long with a barrel up to 2.6 in thick, and the ball is about 2.9 in across.
-So a real bat is twice as wide as the box and thinner than the ball. The game keeps the
-ball about the same size as in real life compared with the box, but makes the bat about as
-long as the box and its barrel about twice the ball's width, so hitting is possible.
+So a real bat is twice as wide as the box and thinner than the ball. In the game the ball
+is about 17% of the box's width, as in real life, while the bat is a bit longer than the box
+and its barrel is about twice the ball's width, so hitting is possible.

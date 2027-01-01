@@ -163,3 +163,26 @@ label.field { display: block; font-size: 13px; color: var(--muted); margin-botto
 
 #fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 50; }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #222e3a; padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 60; animation: cardIn .4s var(--ease) both; }
+
+/* ---------- team chat ---------- */
+.chatbtn { width: 56px; height: 56px; flex: none; border-radius: 18px; background: var(--panel2); font-size: 26px; transition: transform .15s var(--ease); }
+.chatbtn:active { transform: scale(.92); }
+.chatpanel { position: absolute; left: 12px; right: 12px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 74px); z-index: 8; background: #13222f; border: 1px solid rgba(255, 255, 255, .12); border-radius: var(--radius); padding: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); animation: cardIn .35s var(--ease) both; }
+.chathead { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.preset { padding: 8px 10px; border-radius: 999px; background: var(--panel2); font-size: 14px; font-weight: 700; }
+.preset:active { transform: scale(.94); }
+.chatpanel .input { font-size: 16px; padding: 10px 12px; }
+.bubbles { position: absolute; left: 0; right: 0; top: 110px; bottom: 90px; pointer-events: none; z-index: 6; overflow: hidden; }
+.bubble { position: absolute; bottom: 0; max-width: 62%; padding: 8px 12px; border-radius: 18px; font-size: 15px; font-weight: 600; line-height: 1.3; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); animation: bubbleUp 4.8s cubic-bezier(.2, .8, .3, 1) forwards; overflow-wrap: anywhere; }
+.bubble b { display: block; font-size: 11px; opacity: .85; font-weight: 800; }
+.bubble.red { left: 10px; background: rgba(230, 60, 80, .95); border-bottom-left-radius: 4px; transform-origin: bottom left; }
+.bubble.blue { right: 10px; background: rgba(45, 115, 235, .95); border-bottom-right-radius: 4px; transform-origin: bottom right; }
+@keyframes bubbleUp {
+  0% { opacity: 0; transform: translateY(20px) scale(.5); }
+  10% { opacity: 1; transform: translateY(0) scale(1.05); }
+  16% { transform: translateY(-6px) scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-200px) scale(.95); }
+}
+@media (prefers-reduced-motion: reduce) { .bubble { animation-duration: 4.8s; animation-timing-function: linear; } }

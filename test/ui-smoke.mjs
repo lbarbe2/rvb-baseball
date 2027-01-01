@@ -81,6 +81,14 @@ while (Date.now() - t0 < 120000) {
     if (S.myPos.x === before.x && S.myPos.y === before.y) log('(drag did not move, probably at the edge)');
     if (myTurns % 3 !== 0) lock.click(); // every third turn, let the clock run out
   }
+  // try the team chat once when it's available
+  const chatBtn = $('#chatBtn');
+  if (!S.chatTried && chatBtn && !chatBtn.classList.contains('hidden')) {
+    S.chatTried = true;
+    chatBtn.click();
+    w.document.querySelector('.preset').click();
+  }
+  if ($('#bubbles .bubble')) S.bubbleSeen = true;
   if (s.phase === 'end') break;
 }
 await wait(300);
@@ -92,6 +100,8 @@ if (!final) throw new Error('final screen did not show');
 log('final screen:', final.querySelector('.title').textContent, final.querySelector('.score').textContent.replace(/\s+/g, ' ').trim());
 for (const p of ['coin', 'intro', 'pick', 'reveal', 'switch', 'end']) if (!seen.has(p)) throw new Error('never saw phase ' + p);
 if (!myTurns) throw new Error('I never got a turn');
+log('team chat bubble shown:', !!S.bubbleSeen);
+if (!S.bubbleSeen) throw new Error('chat bubble never appeared');
 
 // play again goes straight into a new match
 $('#again').click();

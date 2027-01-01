@@ -3,7 +3,7 @@
 import { BOX, BALL_R, BAT, batHalf, batExtent } from './geometry.js';
 
 // Centred on the box. Bat parts far outside the box can never meet the ball, so they may go off screen.
-export const VIEW = { x0: -25, y0: -36, x1: 125, y1: 142 };
+export const VIEW = { x0: BOX.w / 2 - 70, y0: -30, x1: BOX.w / 2 + 70, y1: BOX.h + 14 };
 export const COLORS = { red: '#ff4d5e', blue: '#3d8bff' };
 
 export function fitView(canvas) {
@@ -34,7 +34,8 @@ export function drawBox(ctx, t, { glow = 0, team = null } = {}) {
   // home plate under the box
   ctx.fillStyle = 'rgba(255,255,255,0.10)';
   ctx.beginPath();
-  ctx.moveTo(38, 133); ctx.lineTo(62, 133); ctx.lineTo(62, 137); ctx.lineTo(50, 141); ctx.lineTo(38, 137); ctx.closePath();
+  const cx = BOX.w / 2, py = BOX.h + 3;
+  ctx.moveTo(cx - 12, py); ctx.lineTo(cx + 12, py); ctx.lineTo(cx + 12, py + 4); ctx.lineTo(cx, py + 8); ctx.lineTo(cx - 12, py + 4); ctx.closePath();
   ctx.fill();
   // box
   const r = 4;
@@ -101,8 +102,9 @@ export function drawBat(ctx, bat, { alpha = 1, dx = 0, highlight = null, glow = 
   // grey body
   batPath(ctx, bat, 0, dx);
   const g = ctx.createLinearGradient(0, bat.y - BAT.barrelH, 0, bat.y + BAT.barrelH);
-  g.addColorStop(0, ghost ? 'rgba(200,210,220,0.55)' : 'rgba(210,218,228,0.92)');
-  g.addColorStop(1, ghost ? 'rgba(120,130,140,0.55)' : 'rgba(130,140,152,0.92)');
+  g.addColorStop(0, ghost ? 'rgba(150,160,170,0.55)' : 'rgba(150,160,172,0.95)');
+  g.addColorStop(0.3, ghost ? 'rgba(225,232,238,0.55)' : 'rgba(232,238,244,0.95)');
+  g.addColorStop(1, ghost ? 'rgba(110,120,130,0.55)' : 'rgba(112,122,134,0.95)');
   ctx.fillStyle = g;
   if (highlight === 'grey') { ctx.shadowColor = '#fff'; ctx.shadowBlur = 8 * glow; }
   ctx.fill();
@@ -112,14 +114,15 @@ export function drawBat(ctx, bat, { alpha = 1, dx = 0, highlight = null, glow = 
   batPath(ctx, bat, 0, dx);
   ctx.clip();
   ctx.fillStyle = highlight === 'foul' ? `rgba(255,90,90,${0.55 + 0.35 * glow})` : 'rgba(255,90,90,0.5)';
-  ctx.fillRect(bat.x + dx + BAT.knobX - BAT.knobR - 1, bat.y - BAT.barrelH - 1, BAT.taperX - BAT.knobX + BAT.knobR + 1, BAT.barrelH * 2 + 2);
+  ctx.fillRect(bat.x + dx + BAT.knobX - BAT.knobRX - 1, bat.y - BAT.barrelH - 1, BAT.taperX - BAT.knobX + BAT.knobRX + 1, BAT.barrelH * 2 + 2);
   ctx.restore();
   // handle grip lines
   ctx.strokeStyle = 'rgba(0,0,0,0.18)';
   ctx.lineWidth = 0.5;
   for (let i = 0; i < 8; i++) {
-    const x = bat.x + BAT.handleX + dx + 4 + i * 2.8;
-    ctx.beginPath(); ctx.moveTo(x, bat.y - BAT.handleH + 0.6); ctx.lineTo(x + 1.2, bat.y + BAT.handleH - 0.6); ctx.stroke();
+    const x = bat.x + BAT.knobX + dx + 4 + i * 2.8;
+    const hh = batHalf(x - bat.x - dx);
+    ctx.beginPath(); ctx.moveTo(x, bat.y - hh + 0.6); ctx.lineTo(x + 1.2, bat.y + hh - 0.6); ctx.stroke();
   }
   // yellow sweet spot
   ctx.beginPath();

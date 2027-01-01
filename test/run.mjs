@@ -96,7 +96,7 @@ async function playMatch({ red, blue, rounds, seed, idleChance = 0, pickSeconds 
 
 function checkMatch(game, red, blue, rounds) {
   const h = game.history;
-  const real = h.filter((x) => x.result !== 'foul');
+  const real = h; // every turn counts once, fouls included
   const perHalf = Math.max(red.length, blue.length);
   assert.equal(real.length, rounds * 2 * perHalf, 'one scored turn per pair, per half, per round');
   // every player pitches or bats at least once in each half
@@ -121,11 +121,9 @@ function checkMatch(game, red, blue, rounds) {
   assert.deepEqual(sum, game.score);
   // points match the result
   for (const x of h) {
-    const expected = { miss: POINTS.miss, foulout: POINTS.miss, foul: 0, hit: 1, good: 3, homerun: 10 }[x.result];
+    const expected = { miss: POINTS.miss, foul: 0, hit: 1, good: 3, homerun: 10 }[x.result];
     assert.equal(x.points, expected);
   }
-  // two fouls in a row always end the turn
-  for (let i = 1; i < h.length; i++) if (h[i - 1].result === 'foul') assert.ok(h[i].pitcher === h[i - 1].pitcher && h[i].batter === h[i - 1].batter, 'foul is replayed by the same pair');
   const results = h.reduce((m, x) => ((m[x.result] = (m[x.result] || 0) + 1), m), {});
   return results;
 }
@@ -144,24 +142,51 @@ for (const cfg of [
   });
 }
 
-await test('a foul is replayed and two in a row count as a miss', async () => {
+await test('a foul gives no points and the next pair is up', async () => {
   const game = new Game({ rng: seeded(3), timeScale: 0.001 });
-  game.join('p', 'P'); game.join('b', 'B');
-  game.setTeam('p', 'red'); game.setTeam('b', 'blue');
+  game.join('p', 'P'); game.join('q', 'Q'); game.join('b', 'B'); game.join('c', 'C');
+  game.setTeam('p', 'red'); game.setTeam('q', 'red'); game.setTeam('b', 'blue'); game.setTeam('c', 'blue');
   game.start();
   game.starter = 'red';
   const step = () => { game.endsAt = 1; game.tick(); };
   step(); step(); // coin -> intro -> pick
   assert.equal(game.phase, 'pick');
-  const foulBall = { x: 50, y: 60 + BAT.barrelH + 6 };
-  game.lock('p', foulBall); game.lock('b', { x: 50, y: 60 });
+  const first = game.current();
+  game.lock(first.pitcher, { x: 40, y: 50 + BAT.barrelH + 6 }); game.lock(first.batter, { x: 40, y: 50 });
   assert.equal(game.last.result, 'foul');
   assert.equal(game.score.red + game.score.blue, 0);
-  step(); step(); // reveal -> intro (same pair) -> pick
-  assert.equal(game.current().pitcher, 'p');
-  game.lock('p', foulBall); game.lock('b', { x: 50, y: 60 });
-  assert.equal(game.last.result, 'foulout');
-  assert.equal(game.score.red, 3);
+  step(); // reveal -> intro for the next pair
+  assert.equal(game.atBat, 1, 'moved on to the next pair');
+});
+
+await test('team chat reaches only the sender\'s team, and not from players who are up', async () => {
+  const game = new Game({ rng: seeded(21), timeScale: 0.001 });
+  const host = new HostController(game, { tickMs: 1000, resyncMs: 100000 });
+  const phones = {};
+  for (const [id, team] of [['r1', 'red'], ['r2', 'red'], ['b1', 'blue'], ['b2', 'blue']]) {
+    const [h, p] = loopPair();
+    host.attach(h);
+    const got = [];
+    p.onMessage((m) => m.t === 'chat' && got.push(m));
+    p.send({ t: 'hello', pid: id, name: id });
+    phones[id] = { p, got, team };
+  }
+  await new Promise((r) => setTimeout(r, 30));
+  for (const id in phones) game.setTeam(id, phones[id].team);
+  game.start(); game.starter = 'red';
+  game.endsAt = 1; game.tick(); // coin -> intro
+  const c = game.current();
+  const idle = ['r1', 'r2'].find((id) => id !== c.pitcher);
+  phones[idle].p.send({ t: 'chat', text: 'Go low!' });
+  phones[c.pitcher].p.send({ t: 'chat', text: 'I am up, should not send' });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(phones.r1.got.map((m) => m.text), ['Go low!']);
+  assert.deepEqual(phones.r2.got.map((m) => m.text), ['Go low!']);
+  assert.equal(phones.b1.got.length + phones.b2.got.length, 0, 'other team sees nothing');
+  phones[idle].p.send({ t: 'chat', text: 'too fast' });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(phones.r1.got.length, 1, 'messages sent too quickly are dropped');
+  host.stop();
 });
 
 await test('picks stay secret until the reveal', async () => {

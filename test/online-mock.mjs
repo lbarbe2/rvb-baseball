@@ -90,7 +90,7 @@ while (game.phase !== 'end') {
 }
 assert.ok(rejoined, 'Beto dropped and rejoined');
 assert.ok(game.players.find((p) => p.name === 'Beto').connected);
-const turns = game.history.filter((x) => x.result !== 'foul').length;
+const turns = game.history.length;
 assert.equal(turns, 2 * 2 * 3);
 console.log(`  ok  full match over online connections, with a drop and rejoin: ${game.score.red}-${game.score.blue}, ${turns} turns`);
 ctl.stop();

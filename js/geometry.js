@@ -1,21 +1,22 @@
 // Field geometry and pitch scoring. Pure functions, no DOM.
-// World units: the strike box is 100 wide and 130 tall, origin top-left.
+// World units: the strike box is 80 wide and 104 tall, origin top-left.
+// The ball is about 17% of the box's width, as in real baseball.
 
-export const BOX = { w: 100, h: 130 };
+export const BOX = { w: 80, h: 104 };
 export const BALL_R = 7;
 
 // The bat is placed by the centre of its green circle (gx, gy).
 // It always lies horizontally: knob and thin handle to the left, thick barrel to the right,
-// shaped like a real bat. All x values are offsets from the green circle's centre.
+// with smooth curves like a real bat. All x values are offsets from the green circle's centre.
 // Real sizes for comparison (MLB): strike zone 17 in wide and about 2 ft tall, bat 33-34 in
 // long with a barrel up to 2.6 in thick, ball about 2.9 in across. A real bat would be twice
 // as wide as the box and thinner than the ball, so the game bat is shorter and thicker.
 export const BAT = {
-  knobX: -66, knobR: 5,     // knob at the end of the handle
-  handleX: -66, handleH: 3.5, // handle runs from the knob...
-  taperX: -38,               // ...to here, then widens...
-  barrelX: -16, barrelH: 14, // ...to the full barrel from here...
-  endX: 18,                  // ...to here, with a rounded end
+  knobX: -66, knobRX: 2.6, knobRY: 5.6, // knob: a flat disc at the end of the handle
+  handleH0: 2.8, handleH1: 3.6,          // handle thickens slightly from knob to flare
+  taperX: -40,                           // the flare into the barrel starts here...
+  barrelX: -12, barrelH: 14,             // ...and reaches full barrel thickness here
+  endX: 14, capA: 11,                    // barrel ends in a rounded cap this long
   // yellow oval (sweet spot) in the barrel, centred at gx+yx
   yx: -1,
   yrx: 24,
@@ -26,24 +27,27 @@ export const BAT = {
   foul: 5,
 };
 
+const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+const ell = (d, a, b) => (Math.abs(d) <= a ? b * Math.sqrt(1 - (d / a) * (d / a)) : -1);
+
 // Half the bat's thickness at offset dx from the green centre, grown by `pad`.
 // Returns -1 where the bat isn't.
 export function batHalf(dx, pad = 0) {
   const B = BAT;
   let h = -1;
-  if (dx >= B.handleX && dx <= B.endX) {
+  if (dx >= B.knobX && dx <= B.endX) {
     let core;
-    if (dx <= B.taperX) core = B.handleH;
-    else if (dx <= B.barrelX) core = B.handleH + (B.barrelH - B.handleH) * ((dx - B.taperX) / (B.barrelX - B.taperX));
+    if (dx <= B.taperX) core = B.handleH0 + (B.handleH1 - B.handleH0) * ((dx - B.knobX) / (B.taperX - B.knobX));
+    else if (dx <= B.barrelX) core = B.handleH1 + (B.barrelH - B.handleH1) * smoother((dx - B.taperX) / (B.barrelX - B.taperX));
     else core = B.barrelH;
     h = core + pad;
   }
-  const circ = (cx, r) => { const d = dx - cx; return Math.abs(d) <= r ? Math.sqrt(r * r - d * d) : -1; };
-  h = Math.max(h, circ(B.knobX, B.knobR + pad), circ(B.endX, B.barrelH + pad));
+  if (dx > B.endX) h = Math.max(h, ell(dx - B.endX, B.capA + pad, B.barrelH + pad));
+  h = Math.max(h, ell(dx - B.knobX, B.knobRX + pad, B.knobRY + pad));
   return h;
 }
 export function batExtent(pad = 0) {
-  return { left: BAT.knobX - BAT.knobR - pad, right: BAT.endX + BAT.barrelH + pad };
+  return { left: BAT.knobX - BAT.knobRX - pad, right: BAT.endX + BAT.capA + pad };
 }
 
 export const POINTS = { miss: 3, hit: 1, good: 3, homerun: 10 };

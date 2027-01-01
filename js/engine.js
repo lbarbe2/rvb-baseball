@@ -1,7 +1,7 @@
 // Game rules and match flow. Runs only on the host's phone. Pure logic, no DOM.
 import { scorePitch, clampBall, clampBat, randomBall, randomBat, POINTS } from './geometry.js';
 
-export const DEFAULTS = { rounds: 3, pickSeconds: 15, foulLimit: 2 };
+export const DEFAULTS = { rounds: 3, pickSeconds: 15 };
 export const LIMITS = { rounds: [1, 9], pickSeconds: [5, 60] };
 // How long each screen stays up (ms) before the host moves on.
 export const TIMES = { coin: 3800, intro: 2600, reveal: 5200, switch: 3000 };
@@ -59,7 +59,6 @@ export class Game {
     this.half = 0;
     this.pairs = [];
     this.atBat = 0;
-    this.fouls = 0;
     this.picks = { pitcher: null, batter: null };
     this.drafts = { pitcher: null, batter: null };
     this.endsAt = 0;
@@ -147,7 +146,6 @@ export class Game {
     const pt = this.pitchingTeam(), bt = this.battingTeam();
     this.pairs = makePairs(this.team(pt).map((p) => p.id), this.team(bt).map((p) => p.id), this.rng);
     this.atBat = 0;
-    this.fouls = 0;
   }
 
   beginAtBat() {
@@ -201,39 +199,30 @@ export class Game {
   reveal() {
     const c = this.current();
     const ball = this.picks.pitcher, bat = this.picks.batter;
-    let { result, shares } = scorePitch(ball, bat);
-    let note = '';
-    if (result === 'foul') {
-      this.fouls++;
-      if (this.fouls >= this.settings.foulLimit) { result = 'foulout'; note = `${this.settings.foulLimit} fouls in a row count as a miss`; }
-    }
+    const { result, shares } = scorePitch(ball, bat);
+    const note = '';
+    // A foul ends the turn with no points for either side.
     let points = 0, team = null, scorer = null;
-    if (result === 'miss' || result === 'foulout') { points = POINTS.miss; team = this.pitchingTeam(); scorer = c.pitcher; }
+    if (result === 'miss') { points = POINTS.miss; team = this.pitchingTeam(); scorer = c.pitcher; }
     else if (result !== 'foul') { points = POINTS[result]; team = this.battingTeam(); scorer = c.batter; }
     if (points) {
       this.score[team] += points;
       const sp = this.player(scorer); if (sp) sp.stats.pts += points;
     }
     if (result === 'homerun') { const bp = this.player(c.batter); if (bp) bp.stats.homeruns++; }
-    if (result !== 'foul') {
-      for (const id of [c.pitcher, c.batter]) { const p = this.player(id); if (p) p.stats.turns++; }
-    }
+    for (const id of [c.pitcher, c.batter]) { const p = this.player(id); if (p) p.stats.turns++; }
     this.last = {
       id: this.history.length + 1,
       round: this.round, half: this.half,
       pitcher: c.pitcher, batter: c.batter,
       ball, bat, result, shares, points, team, note,
       auto: { pitcher: !!this.picks.pitcherAuto, batter: !!this.picks.batterAuto },
-      fouls: this.fouls,
     };
     this.history.push(this.last);
     this.setPhase('reveal', TIMES.reveal);
   }
 
   advance() {
-    const res = this.last && this.last.result;
-    if (res === 'foul') { this.beginAtBat(); return; } // same pair goes again
-    this.fouls = 0;
     this.atBat++;
     if (this.atBat < this.pairs.length) { this.beginAtBat(); return; }
     if (this.half === 0) { this.half = 1; this.setPhase('switch', TIMES.switch); return; }
@@ -272,7 +261,6 @@ export class Game {
       atBat: this.atBat,
       atBats: this.pairs.length,
       current: c ? { ...c } : null,
-      fouls: this.fouls,
       locked: { pitcher: !!this.picks.pitcher, batter: !!this.picks.batter },
       endsIn: this.endsAt ? Math.max(0, this.endsAt - this.now()) : 0,
       timeScale: this.timeScale,

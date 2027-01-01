@@ -1,8 +1,12 @@
 // Message handling between the host's game and every player's phone.
 //
-// phone -> host: hello {pid,name} | team {team} | draft {pos} | lock {pos} | ping
-//   host's own screen only: settings {...} | shuffle | start | lobby
-// host -> phone: welcome {pid, isHost} | state {s} | error {msg}
+// phone -> host: hello {pid,name} | team {team} | draft {pos} | lock {pos} | chat {text} | ping
+//   host's own screen only: settings {...} | shuffle | start | lobby | move {pid,team}
+// host -> phone: welcome {pid, isHost} | state {s} | error {msg} | chat {from,name,team,text}
+//   (a chat message only goes to the sender's own team)
+
+export const CHAT_MAX = 60;
+const CHAT_GAP_MS = 1200;
 
 import { randomBall, randomBat, BOX } from './geometry.js';
 
@@ -40,6 +44,26 @@ export class HostController {
     });
   }
 
+  // Team chat: only players who aren't pitching or batting right now can talk,
+  // and only their own team sees it.
+  chat(conn, raw) {
+    const g = this.game;
+    const p = g.player(conn.pid);
+    const text = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
+    if (!p || !text || g.phase === 'lobby') return;
+    const c = g.current();
+    if (c && (c.pitcher === p.id || c.batter === p.id) && (g.phase === 'intro' || g.phase === 'pick')) return;
+    const now = Date.now();
+    this.lastChat ||= new Map();
+    if (now - (this.lastChat.get(p.id) || 0) < CHAT_GAP_MS) return;
+    this.lastChat.set(p.id, now);
+    const msg = { t: 'chat', from: p.id, name: p.name, team: p.team, text };
+    for (const other of this.conns) {
+      const op = other.pid && g.player(other.pid);
+      if (op && op.team === p.team) other.send(msg);
+    }
+  }
+
   handle(conn, m) {
     if (!m || typeof m !== 'object') return;
     const g = this.game;
@@ -58,6 +82,7 @@ export class HostController {
       case 'team': g.setTeam(conn.pid, m.team); break;
       case 'draft': g.draft(conn.pid, m.pos); break;
       case 'lock': g.lock(conn.pid, m.pos); break;
+      case 'chat': this.chat(conn, m.text); break;
       case 'ping': break;
       default:
         if (!conn.isHost) return;
@@ -90,7 +115,7 @@ export class Bot {
     if (s.phase !== 'pick' || !s.current) return;
     const role = s.current.pitcher === this.pid ? 'pitcher' : s.current.batter === this.pid ? 'batter' : null;
     if (!role || s.locked[role]) return;
-    const turnKey = `${s.round}-${s.half}-${s.atBat}-${s.fouls}`;
+    const turnKey = `${s.round}-${s.half}-${s.atBat}`;
     if (this.handled.has(turnKey)) return;
     this.handled.add(turnKey);
     const pos = role === 'pitcher' ? randomBall(this.rng) : randomBat(this.rng);

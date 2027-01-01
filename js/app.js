@@ -1,6 +1,6 @@
 // Screens, input and animation for every player's phone.
 import { Game } from './engine.js';
-import { HostController, Bot } from './protocol.js';
+import { HostController, Bot, CHAT_MAX } from './protocol.js';
 import { loopPair, hostOnline, joinOnline, normalizeCode } from './net.js';
 import { BOX, clampBall, clampBat, POINTS } from './geometry.js';
 import * as R from './render.js';
@@ -9,6 +9,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const app = $('#app');
 const params = new URLSearchParams(location.search);
 const SPEED = Math.min(1, Math.max(0.05, Number(params.get('speed')) || 1)); // testing aid, practice only
+const CHAT_PRESETS = ['Go high! ⬆️', 'Go low! ⬇️', 'Left! ⬅️', 'Right! ➡️', 'Middle!', 'Trust your gut', 'Nice one! 🎉', '👀'];
 const BOT_NAMES = ['Robo Rita', 'Bolt', 'Chip', 'Sparky', 'Pixel', 'Dot', 'Gizmo', 'Nova'];
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -179,6 +180,7 @@ function onMessage(m) {
   if (m.t === 'welcome') { S.isHost = !!m.isHost; return; }
   if (m.t === 'error') { const msg = m.msg; leaveRoom(false); showHome(msg); return; }
   if (m.t === 'state') onState(m.s);
+  if (m.t === 'chat') showBubble(m);
 }
 
 async function onClosed(conn) {
@@ -258,12 +260,12 @@ function buildLobby() {
         <li>A coin flip picks which team pitches first. Teams swap sides once everyone has had a turn.</li>
         <li><b>Pitcher:</b> drag anywhere to aim the ball's shadow inside the box, then lock it in.</li>
         <li><b>Batter:</b> drag to place your bat. It stays level, and its green circle has to stay inside the box.</li>
-        <li>Nobody sees the other pick until the reveal.</li>
+        <li>Nobody sees the other pick until the reveal. Teammates who aren't up can send tips with 💬, and only their own team sees them.</li>
         <li><b>Points:</b> bat misses, pitcher's team +${POINTS.miss}. Batter's team:
           <span class="swatch" style="background:#b8c1cb"></span>grey +${POINTS.hit},
           <span class="swatch" style="background:var(--yellow)"></span>yellow +${POINTS.good},
           <span class="swatch" style="background:var(--green)"></span>green home run +${POINTS.homerun}.</li>
-        <li>The zone with most of the ball counts (green also counts as yellow). Touching the <span style="color:#ff8a95">red edge</span> or landing on the <span style="color:#ff8a95">red handle</span> (where the hands grip) is a foul and the same pair goes again. Two fouls in a row count as a miss.</li>
+        <li>The zone with most of the ball counts (green also counts as yellow). Touching the <span style="color:#ff8a95">red edge</span> or landing on the <span style="color:#ff8a95">red handle</span> (where the hands grip) is a foul: no points for either side, and the next pair is up.</li>
       </ul>
     </div>
     <button class="link" id="leave">Leave room</button>
@@ -352,7 +354,14 @@ function buildGame() {
       <div class="timer hidden" id="timer"><svg viewBox="0 0 56 56"><circle class="bg" cx="28" cy="28" r="24"/><circle class="fg" id="ring" cx="28" cy="28" r="24" stroke-dasharray="150.8" stroke-dashoffset="0"/></svg><span id="secs"></span></div>
       <button class="btn primary hidden" id="lock">Lock in</button>
       <div class="status" id="status"></div>
+      <button class="chatbtn hidden" id="chatBtn" aria-label="Talk to your team">💬</button>
     </footer>
+    <div class="chatpanel hidden" id="chatPanel">
+      <div class="chathead">Only your team sees this</div>
+      <div class="presets">${CHAT_PRESETS.map((t) => `<button class="preset">${esc(t)}</button>`).join('')}</div>
+      <form class="row" id="chatForm"><input id="chatText" class="input" maxlength="${CHAT_MAX}" placeholder="Message your team" autocomplete="off"><button class="btn small primary" style="flex:0 0 auto">Send</button></form>
+    </div>
+    <div class="bubbles" id="bubbles"></div>
     <div id="overlayBox"></div>
   </div>`;
   S.canvas = $('#field');
@@ -360,11 +369,14 @@ function buildGame() {
   S.shownScore = { ...S.state.score };
   setupInput();
   $('#lock').onclick = lockIn;
+  $('#chatBtn').onclick = () => { const p = $('#chatPanel'); p.classList.toggle('hidden'); };
+  for (const b of app.querySelectorAll('.preset')) b.onclick = () => sendChat(b.textContent);
+  $('#chatForm').addEventListener('submit', (e) => { e.preventDefault(); sendChat($('#chatText').value); $('#chatText').value = ''; });
   requestWake();
   requestAnimationFrame(frame);
 }
 
-function turnKey(s) { return [s.phase, s.round, s.half, s.atBat, s.fouls, s.last && s.last.id].join('|'); }
+function turnKey(s) { return [s.phase, s.round, s.half, s.atBat, s.last && s.last.id].join('|'); }
 
 function updateGame(s) {
   const key = turnKey(s);
@@ -426,6 +438,29 @@ function updateActions(s) {
   } else if (s.phase === 'reveal') st = '';
   status.innerHTML = st;
   hint.textContent = h;
+  // team chat is for players who aren't pitching or batting right now
+  const me = s.players.find((p) => p.id === S.pid);
+  const up = c && (c.pitcher === S.pid || c.batter === S.pid) && (s.phase === 'intro' || s.phase === 'pick');
+  const canChat = !!me && !up && s.phase !== 'end';
+  $('#chatBtn').classList.toggle('hidden', !canChat);
+  if (!canChat) $('#chatPanel').classList.add('hidden');
+}
+
+function sendChat(text) {
+  const t = String(text || '').trim().slice(0, CHAT_MAX);
+  if (!t) return;
+  send({ t: 'chat', text: t });
+  $('#chatPanel').classList.add('hidden');
+}
+
+function showBubble(m) {
+  const box = $('#bubbles');
+  if (!box) return;
+  const b = document.createElement('div');
+  b.className = `bubble ${m.team === 'blue' ? 'blue' : 'red'}`;
+  b.innerHTML = `<b>${esc(m.name)}</b>${esc(m.text)}`;
+  box.appendChild(b);
+  setTimeout(() => b.remove(), 4800);
 }
 
 function setupInput() {
@@ -495,14 +530,13 @@ function showCoin(s) {
 function showIntro(s) {
   const c = s.current;
   if (!c) return;
-  const replay = s.last && s.last.result === 'foul' && s.fouls > 0;
   const halfName = s.half === 0 ? '1st half' : '2nd half';
   let mine = '';
   if (c.pitcher === S.pid) mine = 'You’re pitching! Get ready to aim.';
   else if (c.batter === S.pid) mine = 'You’re batting! Get ready to place your bat.';
   showOverlay(`
-    <div class="kicker">${replay ? 'Foul! Same players go again' : `Round ${s.round} · ${halfName} · turn ${s.atBat + 1} of ${s.atBats}`}</div>
-    <div class="title">${replay ? 'Go again!' : 'Next up'}</div>
+    <div class="kicker">Round ${s.round} · ${halfName} · turn ${s.atBat + 1} of ${s.atBats}</div>
+    <div class="title">Next up</div>
     <div class="duel">
       <span class="pill ${teamOf(c.pitcher)}">⚾ ${esc(nameOf(c.pitcher))} <span class="role">pitches</span></span>
       <span class="pill ${teamOf(c.batter)}">🏏 ${esc(nameOf(c.batter))} <span class="role">bats</span></span>
@@ -566,13 +600,11 @@ function stamp(last) {
     good: ['GREAT HIT!', 'var(--yellow)'],
     hit: ['HIT!', '#ffffff'],
     foul: ['FOUL!', '#ff8a95'],
-    foulout: ['FOUL OUT!', '#ff8a95'],
     miss: ['STRIKE!', '#ffffff'],
   };
   const [text, color] = map[last.result];
   let small = '';
-  if (last.result === 'foul') small = 'Same players go again';
-  else if (last.result === 'foulout') small = last.note;
+  if (last.result === 'foul') small = 'No points for either side';
   else if (last.result === 'miss') small = `${who(last.pitcher)} got it past the bat`;
   else small = `${who(last.batter)} connects`;
   const autos = [];
@@ -595,14 +627,14 @@ function drawReveal(ctx, t) {
   const ball = last.ball, bat = last.bat, r = last.result;
   const sinceHit = t - T_HIT;
   let shake = 0;
-  if (sinceHit > 0 && sinceHit < 280) shake = { homerun: 5, good: 3, hit: 2, foul: 2, foulout: 2, miss: 0 }[r] * (1 - sinceHit / 280);
+  if (sinceHit > 0 && sinceHit < 280) shake = { homerun: 5, good: 3, hit: 2, foul: 2, miss: 0 }[r] * (1 - sinceHit / 280);
   R.begin(ctx, S.view, shake);
   R.drawBox(ctx, t, { glow: sinceHit > 0 && last.team ? Math.max(0, 1 - sinceHit / 1500) : 0, team: sinceHit > 0 ? last.team : null });
 
   // the bat swings in from the left and stops at its spot at impact
   const swing = easeOut(clamp01((t - 350) / (T_HIT - 350)));
   const batAlpha = clamp01(t / 350);
-  const zone = { homerun: 'green', good: 'yellow', hit: 'grey', foul: 'foul', foulout: 'foul' }[r] || null;
+  const zone = { homerun: 'green', good: 'yellow', hit: 'grey', foul: 'foul' }[r] || null;
   const glow = sinceHit > 0 ? 0.6 + 0.4 * Math.sin(sinceHit / 120) : 0;
   R.drawBat(ctx, bat, { alpha: r === 'miss' && sinceHit > 0 ? lerp(1, 0.55, clamp01(sinceHit / 500)) : batAlpha, dx: -22 * (1 - swing), highlight: sinceHit > 0 ? zone : null, glow, t });
 
@@ -631,7 +663,7 @@ function drawReveal(ctx, t) {
       const k = clamp01(u / 900);
       pos = { x: lerp(ball.x, ball.x + side * 70, k), y: ball.y - Math.abs(Math.sin(k * Math.PI * 2)) * 26 * (1 - k) - k * 10 };
       scale = lerp(1, 0.7, k);
-    } else if (r === 'foul' || r === 'foulout') {
+    } else if (r === 'foul') {
       const k = easeOut(clamp01(u / 600));
       pos = { x: lerp(ball.x, ball.x + side * 110, k), y: lerp(ball.y, ball.y + 25, k) };
       scale = 1;
