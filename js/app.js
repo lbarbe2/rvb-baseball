@@ -73,8 +73,8 @@ function showHome(error = '') {
       </div>
     </div>
     <button class="btn primary" id="create">Create a room</button>
+    <button class="btn ghost" id="practice" style="margin-top:10px">🤖 Play against bots</button>
     <div class="err" id="err">${esc(error)}</div>
-    <button class="link" id="practice">Practice against computer players</button>
   </div>`;
   const nameEl = $('#name'), codeEl = $('#code');
   const getName = () => {
@@ -245,8 +245,8 @@ function buildLobby() {
   app.innerHTML = `
   <div class="screen lobby">
     <div class="roomhead">
-      <div class="lbl">${practice ? 'Practice room' : 'Room code'}</div>
-      ${practice ? '<div class="code" style="letter-spacing:2px;font-size:30px">vs computer</div>' : `<div class="code">${esc(S.code)}</div>
+      <div class="lbl">${practice ? 'Playing against bots' : 'Room code'}</div>
+      ${practice ? '<div class="code" style="letter-spacing:2px;font-size:30px">Practice</div>' : `<div class="code">${esc(S.code)}</div>
       <button class="btn small ghost" id="share">Share invite link</button>`}
     </div>
     <div class="teams" id="teams"></div>
@@ -293,7 +293,7 @@ function updateLobby() {
     const list = s.players.filter((p) => p.team === team).map((p) => {
       const isNew = !S.rendered.has(p.id);
       S.rendered.add(p.id);
-      const tag = p.id === S.pid ? 'you' : p.id.startsWith('bot-') ? 'computer' : (p.connected ? '' : 'away');
+      const tag = p.id === S.pid ? 'you' : p.id.startsWith('bot-') ? 'bot' : (p.connected ? '' : 'away');
       return `<button class="chip ${isNew ? 'new' : ''} ${p.id === S.pid ? 'me' : ''} ${p.connected ? '' : 'off'}" data-pid="${esc(p.id)}" data-team="${team}">${esc(p.name)}<span class="tag">${tag}</span></button>`;
     }).join('');
     return `<div class="teamcol ${team}"><h4>${TEAM[team]}</h4>${list || '<div class="note" style="text-align:center">nobody yet</div>'}</div>`;
@@ -314,7 +314,7 @@ function updateLobby() {
         <div class="stepper"><span class="name">Seconds to pick</span><span class="ctl"><button data-k="pickSeconds" data-d="-5">−</button><span class="val" id="vSecs"></span><button data-k="pickSeconds" data-d="5">+</button></span></div>
         <div class="row" style="margin-top:10px">
           <button class="btn small ghost" id="shuffle">Shuffle teams</button>
-          <button class="btn small ghost" id="addbot">Add computer player</button>
+          <button class="btn small ghost" id="addbot">Add a bot</button>
         </div>
         <div class="note" style="margin-top:10px">Tap a name to move that player to the other team.${S.mode === 'online' ? ' Keep this screen open during the match: your phone runs the game.' : ''}</div>
       </div>

@@ -52,7 +52,7 @@ If the host leaves, the match ends. Other players who drop out can rejoin with t
 link and keep their place. PeerJS also provides free relay servers for networks that block
 direct connections.
 
-**Practice against computer players** works offline on one phone.
+**Play against bots** works on one phone with no internet needed once the page is open. The host of an online room can also tap **Add a bot** to fill out the teams.
 
 ## Run it on a computer
 
