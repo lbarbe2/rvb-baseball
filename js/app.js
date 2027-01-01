@@ -584,8 +584,12 @@ function updateFinalButtons() {
 }
 
 // ======================================================= reveal animation
-const RELEASE = { x: BOX.w / 2, y: -30 };
-const T_HIT = 1150;
+// Reveal timeline (ms): the pitcher winds up and throws, the batter swings,
+// then the camera moves in on the spot where the ball arrived.
+const T_RELEASE = R.RELEASE_MS;
+const T_HIT = 1300;
+const T_SWING = 950;
+const CAM = { wideIn: [0, 450], closeIn: [1550, 2150], back: [4650, 5400] };
 
 function startReveal(last) {
   S.reveal = { last, t0: performance.now(), hit: false, stamped: false, trail: [] };
@@ -622,6 +626,18 @@ function impact(last) {
   if (r === 'homerun') fx.burst({ colors: ['#28d678', '#ffd028', '#ffffff', last.team === 'red' ? '#ff4d5e' : '#3d8bff'], count: 120, y: 0.45 });
 }
 
+function revealCamera(last, t) {
+  const grip = R.gripPoint(last.bat);
+  const wide = { x0: Math.min(R.VIEW.x0, grip.x - 42), y0: R.VIEW.y0, x1: Math.max(R.VIEW.x1, last.ball.x + 40), y1: R.VIEW.y1 };
+  const b = last.ball;
+  const close = { x0: b.x - 58, y0: b.y - 40, x1: b.x + 58, y1: b.y + 40 };
+  const ease = (k) => k * k * (3 - 2 * k);
+  const seg = ([a, z]) => ease(clamp01((t - a) / (z - a)));
+  if (t < CAM.closeIn[0]) return R.lerpRect(R.VIEW, wide, seg(CAM.wideIn));
+  if (t < CAM.back[0]) return R.lerpRect(wide, close, seg(CAM.closeIn));
+  return R.lerpRect(close, R.VIEW, seg(CAM.back));
+}
+
 function drawReveal(ctx, t) {
   const { last } = S.reveal;
   const ball = last.ball, bat = last.bat, r = last.result;
@@ -629,35 +645,48 @@ function drawReveal(ctx, t) {
   let shake = 0;
   if (sinceHit > 0 && sinceHit < 280) shake = { homerun: 5, good: 3, hit: 2, foul: 2, miss: 0 }[r] * (1 - sinceHit / 280);
   R.begin(ctx, S.view, shake);
+  R.drawField(ctx);
   R.drawBox(ctx, t, { glow: sinceHit > 0 && last.team ? Math.max(0, 1 - sinceHit / 1500) : 0, team: sinceHit > 0 ? last.team : null });
 
-  // the bat swings in from the left and stops at its spot at impact
-  const swing = easeOut(clamp01((t - 350) / (T_HIT - 350)));
-  const batAlpha = clamp01(t / 350);
+  // the pitcher winds up and throws
+  const hand = R.drawPitcher(ctx, t, teamOf(last.pitcher));
+
+  // after impact, the bat's placement shows with its zones, and the zone that was hit glows
   const zone = { homerun: 'green', good: 'yellow', hit: 'grey', foul: 'foul' }[r] || null;
   const glow = sinceHit > 0 ? 0.6 + 0.4 * Math.sin(sinceHit / 120) : 0;
-  R.drawBat(ctx, bat, { alpha: r === 'miss' && sinceHit > 0 ? lerp(1, 0.55, clamp01(sinceHit / 500)) : batAlpha, dx: -22 * (1 - swing), highlight: sinceHit > 0 ? zone : null, glow, t });
+  if (sinceHit > 0) R.drawBat(ctx, bat, { alpha: clamp01(sinceHit / 200) * (r === 'miss' ? 0.7 : 1), highlight: zone, glow, t });
 
-  // where the ball is heading
-  if (sinceHit < 0) R.drawBallShadow(ctx, ball, { alpha: 0.5 * clamp01(t / 300), t, locked: true });
+  // the batter: ready, swing to the spot at impact, then follow through
+  let angle;
+  if (t < T_SWING) angle = -1.35 + Math.sin(t / 180) * 0.05;
+  else if (t < T_HIT) angle = -1.35 * (1 - easeIn((t - T_SWING) / (T_HIT - T_SWING)));
+  else angle = 0.9 * easeOut(clamp01(sinceHit / 450));
+  const swing = t < T_SWING ? 0 : clamp01((t - T_SWING) / (T_HIT - T_SWING));
+  const fade = sinceHit > 600 ? Math.max(0.25, 1 - (sinceHit - 600) / 500) : 1;
+  R.drawBatter(ctx, bat, teamOf(last.batter), swing, fade);
+  R.drawRealBat(ctx, bat, { angle, alpha: fade });
 
-  let pos, scale, alpha = 1;
+  // where the ball is heading, faintly, while it flies
+  if (sinceHit < 0 && t > T_RELEASE) R.drawBallShadow(ctx, ball, { alpha: 0.35, t, locked: true });
+
+  let pos = null, scale = 1, alpha = 1;
   if (sinceHit < 0) {
-    const k = easeIn(clamp01((t - 200) / (T_HIT - 200)));
-    pos = { x: lerp(RELEASE.x, ball.x, k), y: lerp(RELEASE.y, ball.y, k) - Math.sin(k * Math.PI) * 12 };
-    scale = lerp(0.25, 1, k);
-    if (t < 200) alpha = clamp01(t / 200);
+    if (t >= T_RELEASE) {
+      const k = easeIn(clamp01((t - T_RELEASE) / (T_HIT - T_RELEASE)));
+      pos = { x: lerp(hand.x, ball.x, k), y: lerp(hand.y, ball.y, k) - Math.sin(k * Math.PI) * 10 };
+      scale = lerp(0.22, 1, k);
+    }
   } else {
     if (!S.reveal.hit) { S.reveal.hit = true; impact(last); }
     const u = sinceHit;
     const side = ball.x < bat.x ? -1 : 1;
     if (r === 'homerun') {
       const k = easeOut(clamp01(u / 1100));
-      pos = { x: lerp(ball.x, 50 + (ball.x - 50) * 0.3, k), y: lerp(ball.y, -70, k) };
+      pos = { x: lerp(ball.x, R.MOUND.x + (ball.x - R.MOUND.x) * 0.3, k), y: lerp(ball.y, -140, k) };
       scale = lerp(1, 0.15, k);
     } else if (r === 'good') {
       const k = easeOut(clamp01(u / 1000));
-      pos = { x: lerp(ball.x, ball.x + side * 60, k), y: lerp(ball.y, -55, k) };
+      pos = { x: lerp(ball.x, ball.x + side * 70, k), y: lerp(ball.y, -110, k) };
       scale = lerp(1, 0.3, k);
     } else if (r === 'hit') {
       const k = clamp01(u / 900);
@@ -666,34 +695,57 @@ function drawReveal(ctx, t) {
     } else if (r === 'foul') {
       const k = easeOut(clamp01(u / 600));
       pos = { x: lerp(ball.x, ball.x + side * 110, k), y: lerp(ball.y, ball.y + 25, k) };
-      scale = 1;
     } else {
       const k = clamp01(u / 550);
       pos = { x: ball.x, y: ball.y + k * 8 };
       scale = lerp(1, 1.7, k);
       alpha = 1 - k;
     }
-    if (u < 500) R.drawFlash(ctx, ball, u / 500, r === 'homerun' ? '40,214,120' : r === 'good' ? '255,208,40' : r.startsWith('foul') ? '255,90,90' : '255,255,255');
+    if (u < 500) R.drawFlash(ctx, ball, u / 500, r === 'homerun' ? '40,214,120' : r === 'good' ? '255,208,40' : r === 'foul' ? '255,90,90' : '255,255,255');
+    // the exact spot where the ball arrived stays marked
+    R.drawImpact(ctx, ball, t, r === 'foul' ? '#ff8a95' : '#ffffff');
     if (!S.reveal.stamped && u > 150) { S.reveal.stamped = true; stamp(last); }
   }
-  const tr = S.reveal.trail;
-  tr.push({ x: pos.x, y: pos.y, s: scale });
-  if (tr.length > 12) tr.shift();
-  if (alpha > 0.05) R.drawTrail(ctx, tr);
-  R.drawBall(ctx, pos, { scale, rot: t / 70, alpha });
+  if (pos) {
+    const tr = S.reveal.trail;
+    tr.push({ x: pos.x, y: pos.y, s: scale });
+    if (tr.length > 12) tr.shift();
+    if (alpha > 0.05) R.drawTrail(ctx, tr);
+    R.drawBall(ctx, pos, { scale, rot: t / 70, alpha });
+  }
+}
+
+// Faint marks of where the other side put the ball or bat last turn.
+function drawGhosts(ctx, s, now) {
+  const last = s.last;
+  if (!last) return;
+  const showBat = S.role !== 'batter', showBall = S.role !== 'pitcher';
+  if (showBat) {
+    R.drawBat(ctx, last.bat, { alpha: 0.16, t: now, ghost: true });
+    R.drawLabel(ctx, 'last bat', last.bat.x, last.bat.y - 13, 0.45);
+  }
+  if (showBall) {
+    R.drawBallShadow(ctx, last.ball, { alpha: 0.22, t: 0, locked: true });
+    R.drawLabel(ctx, 'last ball', last.ball.x, last.ball.y - 10, 0.45);
+  }
 }
 
 // ======================================================= frame loop
 function frame(now) {
   if (S.screen !== 'game' || !S.canvas) return;
   const s = S.state, ctx = S.ctx;
-  S.view = R.fitView(S.canvas);
   if (s.phase === 'reveal' && S.reveal) {
-    drawReveal(ctx, (now - S.reveal.t0) / (s.timeScale || 1));
+    const t = (now - S.reveal.t0) / (s.timeScale || 1);
+    S.view = R.fitView(S.canvas, revealCamera(S.reveal.last, t));
+    drawReveal(ctx, t);
   } else {
+    S.view = R.fitView(S.canvas);
     R.begin(ctx, S.view);
+    R.drawField(ctx);
     R.drawBox(ctx, now);
+    if (s.pitching) R.drawPitcher(ctx, null, s.pitching);
     if (s.phase === 'pick') {
+      drawGhosts(ctx, s, now);
       if (S.role === 'pitcher' && S.myPos) R.drawBallShadow(ctx, S.myPos, { t: now, locked: S.myLocked });
       else if (S.role === 'batter' && S.myPos) R.drawBat(ctx, S.myPos, { t: now, alpha: S.myLocked ? 0.75 : 1 });
       else R.drawWaiting(ctx, now);

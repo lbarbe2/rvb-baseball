@@ -4,7 +4,7 @@ import { scorePitch, clampBall, clampBat, randomBall, randomBat, POINTS } from '
 export const DEFAULTS = { rounds: 3, pickSeconds: 15 };
 export const LIMITS = { rounds: [1, 9], pickSeconds: [5, 60] };
 // How long each screen stays up (ms) before the host moves on.
-export const TIMES = { coin: 3800, intro: 2600, reveal: 5200, switch: 3000 };
+export const TIMES = { coin: 3800, intro: 2600, reveal: 5600, switch: 3000 };
 export const MAX_PLAYERS = 16;
 
 const other = (team) => (team === 'red' ? 'blue' : 'red');
@@ -264,7 +264,7 @@ export class Game {
       locked: { pitcher: !!this.picks.pitcher, batter: !!this.picks.batter },
       endsIn: this.endsAt ? Math.max(0, this.endsAt - this.now()) : 0,
       timeScale: this.timeScale,
-      last: this.phase === 'reveal' || this.phase === 'end' || this.phase === 'intro' || this.phase === 'switch' ? this.last : null,
+      last: this.phase === 'lobby' || this.phase === 'coin' ? null : this.last, // shown as faint ghosts during the next pick
       canStart: this.canStart(),
     };
   }
