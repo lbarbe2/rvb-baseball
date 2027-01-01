@@ -4,7 +4,7 @@ import { BOX, BALL_R, BAT, batHalf, batExtent } from './geometry.js';
 
 // The box sits in the lower middle, with the pitcher's mound up top.
 // Bat parts far outside the box can never meet the ball, so they may go off screen.
-export const VIEW = { x0: BOX.w / 2 - 110, y0: -104, x1: BOX.w / 2 + 110, y1: BOX.h + 22 };
+export const VIEW = { x0: BOX.w / 2 - 110, y0: -132, x1: BOX.w / 2 + 110, y1: BOX.h + 22 };
 export const COLORS = { red: '#ff4d5e', blue: '#3d8bff' };
 export const MOUND = { x: BOX.w / 2, y: -48 }; // where the pitcher's feet are
 
@@ -285,102 +285,159 @@ function elbow(a, b, bend) {
   return [mx - (dy / len) * bend, my + (dx / len) * bend];
 }
 
-// Pitcher key poses (feet at the mound, y up is negative). t in ms of the throw.
+// ---------- pitcher ----------
+// Key poses in the pitcher's own units (feet at the mound, y up is negative), drawn PITCHER_SCALE times bigger.
+const PITCHER_SCALE = 1.8;
 const PITCH_KEYS = [
-  { t: 0, hand: [3, -25], glove: [-3, -25], knee: [-4, -9], lean: 0 },
-  { t: 250, hand: [3, -25], glove: [-3, -25], knee: [-4, -9], lean: 0 },
-  { t: 480, hand: [13, -19], glove: [-9, -29], knee: [-7, -21], lean: -2 }, // leg kick, arm back
-  { t: 620, hand: [10, -45], glove: [-9, -26], knee: [-5, -12], lean: 1 },  // arm over the top
-  { t: 700, hand: [2, -35], glove: [-6, -22], knee: [-4, -8], lean: 4 },    // release
-  { t: 950, hand: [-9, -13], glove: [-7, -20], knee: [-4, -8], lean: 6 },   // follow-through
-  { t: 1700, hand: [3, -25], glove: [-3, -25], knee: [-4, -9], lean: 0 },
+  { t: 0, hand: [3, -25], glove: [-3, -25], knee: [-4, -9], foot: [-6, 0], lean: 0, drop: 0 },      // set
+  { t: 250, hand: [3, -25], glove: [-3, -25], knee: [-4, -9], foot: [-6, 0], lean: 0, drop: 0 },
+  { t: 480, hand: [12, -19], glove: [-8, -29], knee: [-7, -22], foot: [-8, -12], lean: -2, drop: 0 }, // leg kick, arm back
+  { t: 600, hand: [12, -40], glove: [-10, -27], knee: [-6, -8], foot: [-7, 4], lean: 1, drop: 2 },   // stride, arm cocked up
+  { t: 700, hand: [3, -36], glove: [-6, -21], knee: [-5, -6], foot: [-7, 5], lean: 4, drop: 3 },     // release
+  { t: 950, hand: [-9, -12], glove: [-7, -19], knee: [-5, -6], foot: [-7, 5], lean: 7, drop: 4 },    // follow-through
+  { t: 1800, hand: [3, -25], glove: [-3, -25], knee: [-4, -9], foot: [-6, 0], lean: 0, drop: 0 },
 ];
 export const RELEASE_MS = 700;
 
-function pitchPose(t) {
-  const K = PITCH_KEYS;
-  if (t == null || t <= 0) return K[0];
-  for (let i = 1; i < K.length; i++) {
-    if (t <= K[i].t) {
-      const a = K[i - 1], b = K[i], k = (t - a.t) / (b.t - a.t);
+function keyLerp(keys, t) {
+  if (t == null || t <= keys[0].t) return keys[0];
+  for (let i = 1; i < keys.length; i++) {
+    if (t <= keys[i].t) {
+      const a = keys[i - 1], b = keys[i], k = (t - a.t) / (b.t - a.t);
       const e = k * k * (3 - 2 * k);
-      const mix = (u, v) => [u[0] + (v[0] - u[0]) * e, u[1] + (v[1] - u[1]) * e];
-      return { hand: mix(a.hand, b.hand), glove: mix(a.glove, b.glove), knee: mix(a.knee, b.knee), lean: a.lean + (b.lean - a.lean) * e };
+      const out = {};
+      for (const key in a) {
+        if (key === 't') continue;
+        const u = a[key], v = b[key];
+        out[key] = Array.isArray(u) ? [u[0] + (v[0] - u[0]) * e, u[1] + (v[1] - u[1]) * e] : u + (v - u) * e;
+      }
+      return out;
     }
   }
-  return K[K.length - 1];
+  return keys[keys.length - 1];
 }
 
 // The pitcher on the mound. Returns where the throwing hand is, in world units.
 export function drawPitcher(ctx, t, team, alpha = 1) {
-  const P = pitchPose(t), X = MOUND.x, Y = MOUND.y, jersey = COLORS[team] || '#888';
-  const at = ([x, y]) => [X + x, Y + y];
-  const hips = [0, -16], sh = [P.lean * 0.4, -30 + P.lean];
-  const rFoot = [6, 0], lFoot = [P.knee[0] - 1, Math.min(0, P.knee[1] + 10)];
+  const P = keyLerp(PITCH_KEYS, t), X = MOUND.x, Y = MOUND.y, k = PITCHER_SCALE, jersey = COLORS[team] || '#888';
+  const at = ([x, y]) => [X + x * k, Y + y * k];
+  const hips = [0, -16 + P.drop], sh = [P.lean * 0.4, -30 + P.lean + P.drop];
   ctx.save();
   ctx.globalAlpha = alpha;
-  // shadow on the mound
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.beginPath(); ctx.ellipse(X, Y + 1, 10, 2.5, 0, 0, Math.PI * 2); ctx.fill();
-  limb(ctx, [at(hips), at([3, -8]), at(rFoot)], 3.4, PANTS);
-  limb(ctx, [at(hips), at(P.knee), at(lFoot)], 3.4, PANTS);
-  limb(ctx, [at(hips), at(sh)], 7, jersey);
+  ctx.beginPath(); ctx.ellipse(X, Y + 1, 11 * k, 2.6 * k, 0, 0, Math.PI * 2); ctx.fill();
+  limb(ctx, [at(hips), at([3, -8 + P.drop * 0.5]), at([6, 0])], 3.4 * k, PANTS);
+  limb(ctx, [at(hips), at(P.knee), at(P.foot)], 3.4 * k, PANTS);
+  limb(ctx, [at(hips), at(sh)], 7 * k, jersey);
   const shR = [sh[0] + 4, sh[1] + 1], shL = [sh[0] - 4, sh[1] + 1];
-  limb(ctx, [at(shL), at(elbow(shL, P.glove, -3)), at(P.glove)], 2.6, jersey);
+  limb(ctx, [at(shL), at(elbow(shL, P.glove, -3)), at(P.glove)], 2.6 * k, jersey);
   ctx.fillStyle = '#5b3a1e';
-  ctx.beginPath(); ctx.arc(X + P.glove[0], Y + P.glove[1], 2.4, 0, Math.PI * 2); ctx.fill();
-  limb(ctx, [at(shR), at(elbow(shR, P.hand, 3)), at(P.hand)], 2.6, jersey);
+  ctx.beginPath(); ctx.arc(...at(P.glove), 2.4 * k, 0, Math.PI * 2); ctx.fill();
+  limb(ctx, [at(shR), at(elbow(shR, P.hand, 3)), at(P.hand)], 2.6 * k, jersey);
   ctx.fillStyle = SKIN;
-  ctx.beginPath(); ctx.arc(X + P.hand[0], Y + P.hand[1], 1.4, 0, Math.PI * 2); ctx.fill();
-  const head = [sh[0] + 0.5, sh[1] - 5.5];
-  ctx.beginPath(); ctx.arc(X + head[0], Y + head[1], 4, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(...at(P.hand), 1.4 * k, 0, Math.PI * 2); ctx.fill();
+  const head = at([sh[0] + 0.5, sh[1] - 5.5]);
+  ctx.beginPath(); ctx.arc(head[0], head[1], 4 * k, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = jersey; // cap
-  ctx.beginPath(); ctx.arc(X + head[0], Y + head[1] - 0.8, 4.1, Math.PI, 0); ctx.fill();
-  ctx.fillRect(X + head[0] - 5.5, Y + head[1] - 1.2, 5, 1.3);
+  ctx.beginPath(); ctx.arc(head[0], head[1] - 0.8 * k, 4.1 * k, Math.PI, 0); ctx.fill();
+  ctx.fillRect(head[0] - 5.5 * k, head[1] - 1.2 * k, 5 * k, 1.3 * k);
   ctx.restore();
   return at(P.hand);
 }
 
-// Where the batter holds the bat (on the grip, near the knob).
-export function gripPoint(bat) { return { x: bat.x + BAT.knobX + 14, y: bat.y }; }
+// ---------- batter ----------
+// A real bat is about half a player's height, so the batter is sized from the game bat.
+export const BAT_LEN = BAT.endX + BAT.capA - (BAT.knobX - BAT.knobRX);
+const H = BAT_LEN * 2.1;
 
-// The batter, standing at the plate with hands on the grip. swing goes 0 (ready) to 1 (impact).
-export function drawBatter(ctx, bat, team, swing = 0, alpha = 1) {
-  const P = gripPoint(bat), G = BOX.h + 8, jersey = COLORS[team] || '#888';
-  const bx = P.x - 18 + swing * 6;
-  const hips = [bx, G - 36], sh = [bx + 2 + swing * 5, G - 64];
+// Where the batter holds the bat at the moment of impact (on the grip, near the knob).
+export function gripPoint(bat) { return { x: bat.x + BAT.knobX + 10, y: bat.y }; }
+
+// Swing key poses, as fractions of the batter's height, relative to the impact grip point.
+// The batter stands left of the plate, facing right. angle turns the bat around the hands.
+const SWING_KEYS = [
+  { t: 0, hands: [-0.16, -0.22], angle: -1.95, front: [0.08, 0], frontKnee: [0.06, 0.32], back: [-0.2, 0], backKnee: [-0.15, 0.32], hips: [-0.06, 0.08], sh: [-0.05, -0.22], lift: 0 }, // stance
+  { t: 700, hands: [-0.17, -0.22], angle: -2.0, front: [0.08, 0], frontKnee: [0.06, 0.32], back: [-0.2, 0], backKnee: [-0.15, 0.32], hips: [-0.06, 0.08], sh: [-0.05, -0.22], lift: 0 },
+  { t: 860, hands: [-0.2, -0.21], angle: -2.1, front: [0.11, -0.05], frontKnee: [0.08, 0.27], back: [-0.2, 0], backKnee: [-0.16, 0.32], hips: [-0.08, 0.08], sh: [-0.07, -0.22], lift: 1 }, // load, front foot up
+  { t: 1000, hands: [-0.19, -0.19], angle: -2.05, front: [0.16, 0], frontKnee: [0.11, 0.31], back: [-0.2, 0], backKnee: [-0.14, 0.33], hips: [-0.04, 0.1], sh: [-0.04, -0.2], lift: 0 }, // stride down
+  { t: 1300, hands: [0, 0], angle: 0, front: [0.16, 0], frontKnee: [0.13, 0.3], back: [-0.18, 0], backKnee: [-0.08, 0.34], hips: [0.0, 0.1], sh: [0.02, -0.18], lift: 0 },             // contact
+  { t: 1750, hands: [0.06, -0.26], angle: -2.75, front: [0.16, 0], frontKnee: [0.14, 0.3], back: [-0.14, -0.02], backKnee: [-0.04, 0.33], hips: [0.02, 0.09], sh: [0.04, -0.21], lift: 0 }, // follow-through
+];
+
+export function batterPose(bat, t) {
+  const P = gripPoint(bat), K = keyLerp(SWING_KEYS, t);
+  const G = P.y + 0.58 * H; // ground under the batter
+  const w = ([fx, fy]) => ({ x: P.x + fx * H, y: P.y + fy * H });
+  const onGround = ([fx, fy]) => ({ x: P.x + fx * H, y: G + fy * H });
+  return {
+    hands: w(K.hands), angle: K.angle, ground: G,
+    front: onGround(K.front), back: onGround(K.back),
+    frontKnee: { x: P.x + K.frontKnee[0] * H, y: G - K.frontKnee[1] * H }, backKnee: { x: P.x + K.backKnee[0] * H, y: G - K.backKnee[1] * H },
+    hips: w(K.hips), sh: w(K.sh),
+  };
+}
+
+// The area the batter takes up, so the camera can fit them in.
+export function batterBounds(bat) {
+  const P = gripPoint(bat), G = P.y + 0.58 * H;
+  return { x0: P.x - 0.5 * H, x1: P.x + 0.3 * H, y0: G - 1.28 * H, y1: G + 0.05 * H };
+}
+
+const shade = (hex, f) => {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v) => Math.round(v * f);
+  return `rgb(${c((n >> 16) & 255)},${c((n >> 8) & 255)},${c(n & 255)})`;
+};
+
+// Draws the batter and the wooden bat in their hands at time t of the reveal.
+export function drawBatter(ctx, bat, team, t, alpha = 1) {
+  const B = batterPose(bat, t), jersey = COLORS[team] || '#888';
+  const pt = (p) => [p.x, p.y];
   ctx.save();
   ctx.globalAlpha = alpha;
+  // the dirt the batter stands on, then their shadow
+  ctx.fillStyle = 'rgba(176,124,78,0.5)';
+  ctx.beginPath(); ctx.ellipse((B.front.x + B.back.x) / 2, B.ground + 2, 0.36 * H, 0.06 * H, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.beginPath(); ctx.ellipse(bx, G + 1, 20, 4, 0, 0, Math.PI * 2); ctx.fill();
-  limb(ctx, [hips, [bx - 8, G - 18], [bx - 12, G]], 6, PANTS);
-  limb(ctx, [hips, [bx + 9 + swing * 4, G - 18], [bx + 12, G]], 6, PANTS);
-  limb(ctx, [hips, sh], 14, jersey);
-  const hands = [P.x, P.y];
-  limb(ctx, [[sh[0] - 5, sh[1] + 2], elbow([sh[0] - 5, sh[1] + 2], hands, 6), hands], 4.5, jersey);
-  limb(ctx, [[sh[0] + 5, sh[1] + 2], elbow([sh[0] + 5, sh[1] + 2], hands, -5), hands], 4.5, jersey);
+  ctx.beginPath(); ctx.ellipse((B.front.x + B.back.x) / 2, B.ground + 2, 0.24 * H, 0.03 * H, 0, 0, Math.PI * 2); ctx.fill();
+  const pantsBack = '#c9ced4';
+  limb(ctx, [pt(B.hips), pt(B.backKnee), pt(B.back)], 0.055 * H, pantsBack);
+  // back arm behind the body
+  const shBack = [B.sh.x - 0.02 * H, B.sh.y + 0.02 * H];
+  limb(ctx, [shBack, elbow(shBack, pt(B.hands), -0.06 * H), pt(B.hands)], 0.038 * H, shade(jersey, 0.75));
+  limb(ctx, [pt(B.hips), pt(B.frontKnee), pt(B.front)], 0.058 * H, PANTS);
+  // shoes
+  ctx.fillStyle = '#222';
+  for (const f of [B.back, B.front]) { ctx.beginPath(); ctx.ellipse(f.x + 0.02 * H, f.y - 0.01 * H, 0.045 * H, 0.018 * H, 0, 0, Math.PI * 2); ctx.fill(); }
+  limb(ctx, [pt(B.hips), pt(B.sh)], 0.13 * H, jersey);
+  // head and helmet
+  const head = [B.sh.x + 0.03 * H, B.sh.y - 0.1 * H];
   ctx.fillStyle = SKIN;
-  ctx.beginPath(); ctx.arc(hands[0], hands[1], 2.6, 0, Math.PI * 2); ctx.fill();
-  const head = [sh[0] + 1, sh[1] - 10];
-  ctx.beginPath(); ctx.arc(head[0], head[1], 7, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = jersey; // helmet
-  ctx.beginPath(); ctx.arc(head[0], head[1] - 1, 7.4, Math.PI * 0.95, Math.PI * 0.05 + Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(head[0], head[1], 0.058 * H, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = shade(jersey, 0.85);
+  ctx.beginPath(); ctx.arc(head[0] - 0.005 * H, head[1] - 0.01 * H, 0.062 * H, Math.PI * 0.9, Math.PI * 2.15); ctx.fill();
+  ctx.fillRect(head[0] + 0.02 * H, head[1] - 0.012 * H, 0.06 * H, 0.014 * H);
+  // the bat, turned around the hands
+  drawRealBat(ctx, bat, { hands: B.hands, angle: B.angle });
+  // front arm over the bat handle
+  const shFront = [B.sh.x + 0.02 * H, B.sh.y + 0.02 * H];
+  limb(ctx, [shFront, elbow(shFront, pt(B.hands), 0.05 * H), pt(B.hands)], 0.04 * H, jersey);
+  ctx.fillStyle = SKIN;
+  ctx.beginPath(); ctx.arc(B.hands.x, B.hands.y, 0.026 * H, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
 
-// A wooden bat like the real thing, turned by `angle` around the batter's hands.
-export function drawRealBat(ctx, bat, { angle = 0, alpha = 1 } = {}) {
-  const P = gripPoint(bat);
+// A wooden bat like the real thing, held at `hands` and turned by `angle`.
+export function drawRealBat(ctx, bat, { hands = null, angle = 0, alpha = 1 } = {}) {
+  const P = gripPoint(bat), Hd = hands || P;
   ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.translate(P.x, P.y); ctx.rotate(angle); ctx.translate(-P.x, -P.y);
+  ctx.globalAlpha *= alpha;
+  ctx.translate(Hd.x, Hd.y); ctx.rotate(angle); ctx.translate(-P.x, -P.y);
   batPath(ctx, bat, 0, 0);
   const g = ctx.createLinearGradient(0, bat.y - BAT.barrelH, 0, bat.y + BAT.barrelH);
   g.addColorStop(0, '#8a4f25'); g.addColorStop(0.3, '#d9965a'); g.addColorStop(1, '#6e3b18');
   ctx.fillStyle = g;
-  ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 4;
   ctx.fill();
-  ctx.shadowBlur = 0;
   // black tape on the grip
   ctx.save();
   batPath(ctx, bat, 0, 0);

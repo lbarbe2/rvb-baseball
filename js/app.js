@@ -588,7 +588,6 @@ function updateFinalButtons() {
 // then the camera moves in on the spot where the ball arrived.
 const T_RELEASE = R.RELEASE_MS;
 const T_HIT = 1300;
-const T_SWING = 950;
 const CAM = { wideIn: [0, 450], closeIn: [1550, 2150], back: [4650, 5400] };
 
 function startReveal(last) {
@@ -627,8 +626,9 @@ function impact(last) {
 }
 
 function revealCamera(last, t) {
-  const grip = R.gripPoint(last.bat);
-  const wide = { x0: Math.min(R.VIEW.x0, grip.x - 42), y0: R.VIEW.y0, x1: Math.max(R.VIEW.x1, last.ball.x + 40), y1: R.VIEW.y1 };
+  const bb = R.batterBounds(last.bat);
+  // wide shot: batter, box and pitcher all in view
+  const wide = { x0: Math.min(R.VIEW.x0, bb.x0), y0: Math.min(R.VIEW.y0, bb.y0), x1: Math.max(R.VIEW.x1, last.ball.x + 40), y1: Math.max(R.VIEW.y1, bb.y1) };
   const b = last.ball;
   const close = { x0: b.x - 58, y0: b.y - 40, x1: b.x + 58, y1: b.y + 40 };
   const ease = (k) => k * k * (3 - 2 * k);
@@ -656,15 +656,9 @@ function drawReveal(ctx, t) {
   const glow = sinceHit > 0 ? 0.6 + 0.4 * Math.sin(sinceHit / 120) : 0;
   if (sinceHit > 0) R.drawBat(ctx, bat, { alpha: clamp01(sinceHit / 200) * (r === 'miss' ? 0.7 : 1), highlight: zone, glow, t });
 
-  // the batter: ready, swing to the spot at impact, then follow through
-  let angle;
-  if (t < T_SWING) angle = -1.35 + Math.sin(t / 180) * 0.05;
-  else if (t < T_HIT) angle = -1.35 * (1 - easeIn((t - T_SWING) / (T_HIT - T_SWING)));
-  else angle = 0.9 * easeOut(clamp01(sinceHit / 450));
-  const swing = t < T_SWING ? 0 : clamp01((t - T_SWING) / (T_HIT - T_SWING));
-  const fade = sinceHit > 600 ? Math.max(0.25, 1 - (sinceHit - 600) / 500) : 1;
-  R.drawBatter(ctx, bat, teamOf(last.batter), swing, fade);
-  R.drawRealBat(ctx, bat, { angle, alpha: fade });
+  // the batter: stance, stride, swing to the spot at impact, then follow through
+  const fade = sinceHit > 700 ? Math.max(0.3, 1 - (sinceHit - 700) / 500) : 1;
+  R.drawBatter(ctx, bat, teamOf(last.batter), t, fade);
 
   // where the ball is heading, faintly, while it flies
   if (sinceHit < 0 && t > T_RELEASE) R.drawBallShadow(ctx, ball, { alpha: 0.35, t, locked: true });
