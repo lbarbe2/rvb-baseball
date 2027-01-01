@@ -1,0 +1,103 @@
+// Message handling between the host's game and every player's phone.
+//
+// phone -> host: hello {pid,name} | team {team} | draft {pos} | lock {pos} | ping
+//   host's own screen only: settings {...} | shuffle | start | lobby
+// host -> phone: welcome {pid, isHost} | state {s} | error {msg}
+
+import { randomBall, randomBat, BOX } from './geometry.js';
+
+export class HostController {
+  constructor(game, { tickMs = 100, resyncMs = 2000 } = {}) {
+    this.game = game;
+    this.conns = new Set();
+    this.pending = false;
+    game.onChange(() => this.queueBroadcast());
+    this.tickTimer = setInterval(() => game.tick(), tickMs);
+    this.resyncTimer = setInterval(() => this.broadcast(), resyncMs);
+  }
+
+  stop() { clearInterval(this.tickTimer); clearInterval(this.resyncTimer); for (const c of this.conns) c.close(); }
+
+  queueBroadcast() {
+    if (this.pending) return;
+    this.pending = true;
+    Promise.resolve().then(() => { this.pending = false; this.broadcast(); });
+  }
+
+  broadcast() {
+    const s = this.game.publicState();
+    for (const c of this.conns) if (c.pid) c.send({ t: 'state', s });
+  }
+
+  attach(conn, { isHost = false } = {}) {
+    conn.isHost = isHost;
+    this.conns.add(conn);
+    conn.onMessage((m) => this.handle(conn, m));
+    conn.onClose(() => {
+      this.conns.delete(conn);
+      // only mark them gone if no other connection is using the same player
+      if (conn.pid && ![...this.conns].some((c) => c.pid === conn.pid)) this.game.leave(conn.pid);
+    });
+  }
+
+  handle(conn, m) {
+    if (!m || typeof m !== 'object') return;
+    const g = this.game;
+    if (m.t === 'hello') {
+      const pid = String(m.pid || '').slice(0, 40);
+      if (!pid) return;
+      const res = g.join(pid, m.name);
+      if (!res.ok) { conn.send({ t: 'error', msg: res.error }); return; }
+      conn.pid = pid;
+      conn.send({ t: 'welcome', pid, isHost: conn.isHost });
+      conn.send({ t: 'state', s: g.publicState() });
+      return;
+    }
+    if (!conn.pid) return;
+    switch (m.t) {
+      case 'team': g.setTeam(conn.pid, m.team); break;
+      case 'draft': g.draft(conn.pid, m.pos); break;
+      case 'lock': g.lock(conn.pid, m.pos); break;
+      case 'ping': break;
+      default:
+        if (!conn.isHost) return;
+        if (m.t === 'settings') g.updateSettings(m.settings || {});
+        else if (m.t === 'shuffle') g.shuffleTeams();
+        else if (m.t === 'start') g.start();
+        else if (m.t === 'lobby') g.backToLobby();
+        else if (m.t === 'move') g.setTeam(m.pid, m.team);
+    }
+  }
+}
+
+// A practice player that joins through a loopback connection and picks at random.
+// Sometimes it lets the timer run out, to exercise that path too.
+export class Bot {
+  constructor(conn, name, { rng = Math.random, thinkMs = [600, 2600], idleChance = 0 } = {}) {
+    this.conn = conn;
+    this.rng = rng;
+    this.pid = 'bot-' + Math.floor(rng() * 1e9).toString(36);
+    this.thinkMs = thinkMs;
+    this.idleChance = idleChance;
+    this.handled = new Set();
+    conn.onMessage((m) => this.onMessage(m));
+    conn.send({ t: 'hello', pid: this.pid, name });
+  }
+
+  onMessage(m) {
+    if (m.t !== 'state') return;
+    const s = m.s;
+    if (s.phase !== 'pick' || !s.current) return;
+    const role = s.current.pitcher === this.pid ? 'pitcher' : s.current.batter === this.pid ? 'batter' : null;
+    if (!role || s.locked[role]) return;
+    const turnKey = `${s.round}-${s.half}-${s.atBat}-${s.fouls}`;
+    if (this.handled.has(turnKey)) return;
+    this.handled.add(turnKey);
+    const pos = role === 'pitcher' ? randomBall(this.rng) : randomBat(this.rng);
+    this.conn.send({ t: 'draft', pos: { x: BOX.w / 2, y: BOX.h / 2 } });
+    if (this.rng() < this.idleChance) return; // let the clock run out
+    const [lo, hi] = this.thinkMs;
+    const wait = (lo + this.rng() * (hi - lo)) * (s.timeScale || 1);
+    setTimeout(() => this.conn.send({ t: 'lock', pos }), wait);
+  }
+}
