@@ -588,7 +588,7 @@ function updateFinalButtons() {
 // then the camera moves in on the spot where the ball arrived.
 const T_RELEASE = R.RELEASE_MS;
 const T_HIT = 1300;
-const CAM = { wideIn: [0, 450], closeIn: [1550, 2150], back: [4650, 5400] };
+const CAM = { closeIn: [1550, 2150], back: [4650, 5400] };
 
 function startReveal(last) {
   S.reveal = { last, t0: performance.now(), hit: false, stamped: false, trail: [] };
@@ -626,15 +626,11 @@ function impact(last) {
 }
 
 function revealCamera(last, t) {
-  const bb = R.batterBounds(last.bat);
-  // wide shot: batter, box and pitcher all in view
-  const wide = { x0: Math.min(R.VIEW.x0, bb.x0), y0: Math.min(R.VIEW.y0, bb.y0), x1: Math.max(R.VIEW.x1, last.ball.x + 40), y1: Math.max(R.VIEW.y1, bb.y1) };
   const b = last.ball;
   const close = { x0: b.x - 58, y0: b.y - 40, x1: b.x + 58, y1: b.y + 40 };
   const ease = (k) => k * k * (3 - 2 * k);
   const seg = ([a, z]) => ease(clamp01((t - a) / (z - a)));
-  if (t < CAM.closeIn[0]) return R.lerpRect(R.VIEW, wide, seg(CAM.wideIn));
-  if (t < CAM.back[0]) return R.lerpRect(wide, close, seg(CAM.closeIn));
+  if (t < CAM.back[0]) return R.lerpRect(R.VIEW, close, seg(CAM.closeIn));
   return R.lerpRect(close, R.VIEW, seg(CAM.back));
 }
 
@@ -651,14 +647,11 @@ function drawReveal(ctx, t) {
   // the pitcher winds up and throws
   const hand = R.drawPitcher(ctx, t, teamOf(last.pitcher));
 
-  // after impact, the bat's placement shows with its zones, and the zone that was hit glows
+  // the bat's placement fades in as the ball is thrown; the zone that was hit glows
   const zone = { homerun: 'green', good: 'yellow', hit: 'grey', foul: 'foul' }[r] || null;
   const glow = sinceHit > 0 ? 0.6 + 0.4 * Math.sin(sinceHit / 120) : 0;
-  if (sinceHit > 0) R.drawBat(ctx, bat, { alpha: clamp01(sinceHit / 200) * (r === 'miss' ? 0.7 : 1), highlight: zone, glow, t });
-
-  // the batter: stance, stride, swing to the spot at impact, then follow through
-  const fade = sinceHit > 700 ? Math.max(0.3, 1 - (sinceHit - 700) / 500) : 1;
-  R.drawBatter(ctx, bat, teamOf(last.batter), t, fade);
+  const batIn = clamp01((t - 300) / 400);
+  R.drawBat(ctx, bat, { alpha: batIn * (r === 'miss' && sinceHit > 0 ? 0.7 : 1), highlight: sinceHit > 0 ? zone : null, glow, t });
 
   // where the ball is heading, faintly, while it flies
   if (sinceHit < 0 && t > T_RELEASE) R.drawBallShadow(ctx, ball, { alpha: 0.35, t, locked: true });
@@ -709,18 +702,17 @@ function drawReveal(ctx, t) {
   }
 }
 
-// Faint marks of where the other side put the ball or bat last turn.
+// Faint marks of where the player you face put the ball or bat in the previous round.
 function drawGhosts(ctx, s, now) {
-  const last = s.last;
-  if (!last) return;
-  const showBat = S.role !== 'batter', showBall = S.role !== 'pitcher';
-  if (showBat) {
-    R.drawBat(ctx, last.bat, { alpha: 0.16, t: now, ghost: true });
-    R.drawLabel(ctx, 'last bat', last.bat.x, last.bat.y - 13, 0.45);
+  const g = s.ghosts;
+  if (!g) return;
+  if (g.bat && S.role !== 'batter') {
+    R.drawBat(ctx, g.bat, { alpha: 0.16, t: now, ghost: true });
+    R.drawLabel(ctx, 'bat last round', g.bat.x, g.bat.y - 13, 0.5);
   }
-  if (showBall) {
-    R.drawBallShadow(ctx, last.ball, { alpha: 0.22, t: 0, locked: true });
-    R.drawLabel(ctx, 'last ball', last.ball.x, last.ball.y - 10, 0.45);
+  if (g.ball && S.role !== 'pitcher') {
+    R.drawBallShadow(ctx, g.ball, { alpha: 0.22, t: 0, locked: true });
+    R.drawLabel(ctx, 'pitch last round', g.ball.x, g.ball.y - 10, 0.5);
   }
 }
 

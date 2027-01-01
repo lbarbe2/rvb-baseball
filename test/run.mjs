@@ -189,6 +189,27 @@ await test('team chat reaches only the sender\'s team, and not from players who 
   host.stop();
 });
 
+await test('faint marks show the current pair\'s picks from the previous round', async () => {
+  const game = new Game({ rng: seeded(8), timeScale: 0.001 });
+  game.join('p', 'P'); game.join('b', 'B');
+  game.setTeam('p', 'red'); game.setTeam('b', 'blue');
+  game.updateSettings({ rounds: 2 });
+  game.start(); game.starter = 'red';
+  const step = () => { game.endsAt = 1; game.tick(); };
+  step(); step(); // coin -> intro -> pick (round 1, red pitches)
+  assert.equal(game.publicState().ghosts, null, 'nothing to show in round 1');
+  game.lock('p', { x: 11, y: 22 }); game.lock('b', { x: 33, y: 44 });
+  step(); step(); step(); // reveal -> switch -> intro -> (pick) round 1, blue pitches
+  if (game.phase === 'intro') step();
+  game.lock('b', { x: 50, y: 60 }); game.lock('p', { x: 20, y: 30 });
+  step(); step(); step(); // reveal -> switch (round 2) -> intro
+  if (game.phase === 'intro') step();
+  assert.equal(game.round, 2);
+  const g = game.publicState().ghosts;
+  assert.deepEqual(g.ball, { x: 11, y: 22 }, "P's pitch from round 1");
+  assert.deepEqual(g.bat, { x: 33, y: 44 }, "B's bat from round 1");
+});
+
 await test('picks stay secret until the reveal', async () => {
   const game = new Game({ rng: seeded(5) });
   game.join('p', 'P'); game.join('b', 'B');

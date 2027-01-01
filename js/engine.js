@@ -264,8 +264,21 @@ export class Game {
       locked: { pitcher: !!this.picks.pitcher, batter: !!this.picks.batter },
       endsIn: this.endsAt ? Math.max(0, this.endsAt - this.now()) : 0,
       timeScale: this.timeScale,
-      last: this.phase === 'lobby' || this.phase === 'coin' ? null : this.last, // shown as faint ghosts during the next pick
+      last: this.phase === 'reveal' || this.phase === 'end' || this.phase === 'intro' || this.phase === 'switch' ? this.last : null,
       canStart: this.canStart(),
+      ghosts: this.ghosts(),
     };
+  }
+
+  // Faint marks for the current pair: where this pitcher threw, and where this batter
+  // put the bat, in the previous round. Both were already shown at their reveals.
+  ghosts() {
+    const c = this.current();
+    if (!c || this.round < 2 || !['intro', 'pick'].includes(this.phase)) return null;
+    const prev = this.history.filter((h) => h.round === this.round - 1);
+    const pitch = [...prev].reverse().find((h) => h.pitcher === c.pitcher);
+    const swing = [...prev].reverse().find((h) => h.batter === c.batter);
+    if (!pitch && !swing) return null;
+    return { ball: pitch ? pitch.ball : null, bat: swing ? swing.bat : null };
   }
 }

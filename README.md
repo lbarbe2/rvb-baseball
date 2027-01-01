@@ -15,8 +15,9 @@ This is the first of the planned minigames for the Red vs Blue party game.
    - the **batter** drags a level bat, shaped like a real one (long, slim, taped grip),
      whose green circle must stay inside the box;
    - neither sees the other's pick until the reveal: the pitcher winds up and throws, the
-     batter swings, and the camera zooms in on the exact spot where the ball arrived;
-   - during each pick, a faint ghost shows where the other side put the ball or bat last turn.
+     bat's spot appears, and the camera zooms in on the exact spot where the ball arrived;
+   - from round 2 on, a faint mark shows where your opponent put the ball or bat in the
+     previous round.
 7. Teammates who aren't pitching or batting can send quick tips to their own team with
    the 💬 button. The tips show as chat bubbles on their team's side, and the other team
    never sees them.
