@@ -24,7 +24,7 @@ This is the first of the planned minigames for the Red vs Blue party game.
 | What happens | Who scores | Points |
 |---|---|---|
 | Bat misses the ball | Pitcher's team | 3 |
-| Most of the ball on the grey bat | Batter's team | 1 |
+| Most of the ball on the grey part of the bat | Batter's team | 1 |
 | Most of the ball on the yellow sweet spot | Batter's team | 3 |
 | Most of the ball on the green circle (home run) | Batter's team | 10 |
 
@@ -35,7 +35,8 @@ These fill gaps in the design and are easy to change in `js/geometry.js` and `js
 - **"Most of the ball"** means more than half of the ball's area. Green counts as part of
   yellow, and yellow as part of the bat, so a ball split between green and yellow still
   counts as a good hit.
-- **Foul:** the ball touches the red edge (or the bat) without being mostly on the bat.
+- **Foul:** the ball touches the red edge or the red handle (where the hands grip, down to
+  the knob) without being mostly on the rest of the bat.
   The same pair goes again. **Two fouls in a row count as a miss** (pitcher's team +3).
 - **Timer:** 15 seconds to pick by default (host can set 5 to 60). If time runs out,
   the game uses where the player last left their shadow, or a random spot if they never moved it.

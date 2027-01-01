@@ -65,6 +65,8 @@ function inShape(px, py, bat, pad) {
   return h >= 0 && Math.abs(py - bat.y) <= h;
 }
 export function inBat(px, py, bat) { return inShape(px, py, bat, 0); }
+// The handle, where the hands grip, and the knob below it count as foul, not as a hit.
+export function inHandle(px, py, bat) { return px - bat.x < BAT.taperX && inBat(px, py, bat); }
 export function inYellow(px, py, bat) {
   const dx = (px - (bat.x + BAT.yx)) / BAT.yrx, dy = (py - bat.y) / BAT.yry;
   return dx * dx + dy * dy <= 1 && inBat(px, py, bat);
@@ -87,14 +89,15 @@ const SAMPLES = (() => {
 // Rules (defaults, see README):
 //  - homerun if most of the ball is inside the green circle
 //  - good hit if most of the ball is inside the yellow oval (green counts as yellow)
-//  - hit if most of the ball is on the bat (grey, yellow or green)
-//  - otherwise foul if the ball touches the foul ring or the bat at all
+//  - hit if most of the ball is on the bat's hitting part (grey, yellow or green)
+//  - otherwise foul if the ball touches the foul ring, the handle or the bat at all
 //  - otherwise the bat missed: the pitcher scores
 export function scorePitch(ball, bat) {
   let g = 0, y = 0, b = 0, f = 0;
   for (const [dx, dy] of SAMPLES) {
     const px = ball.x + dx, py = ball.y + dy;
-    if (inBat(px, py, bat)) {
+    if (inHandle(px, py, bat)) f++;
+    else if (inBat(px, py, bat)) {
       b++;
       if (inYellow(px, py, bat)) { y++; if (inGreen(px, py, bat)) g++; }
     } else if (inFoulRing(px, py, bat)) f++;

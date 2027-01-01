@@ -107,7 +107,14 @@ export function drawBat(ctx, bat, { alpha = 1, dx = 0, highlight = null, glow = 
   if (highlight === 'grey') { ctx.shadowColor = '#fff'; ctx.shadowBlur = 8 * glow; }
   ctx.fill();
   ctx.shadowBlur = 0;
-  // handle grip lines (decoration inside the grey zone)
+  // the handle (where the hands grip) counts as foul: tint it red
+  ctx.save();
+  batPath(ctx, bat, 0, dx);
+  ctx.clip();
+  ctx.fillStyle = highlight === 'foul' ? `rgba(255,90,90,${0.55 + 0.35 * glow})` : 'rgba(255,90,90,0.5)';
+  ctx.fillRect(bat.x + dx + BAT.knobX - BAT.knobR - 1, bat.y - BAT.barrelH - 1, BAT.taperX - BAT.knobX + BAT.knobR + 1, BAT.barrelH * 2 + 2);
+  ctx.restore();
+  // handle grip lines
   ctx.strokeStyle = 'rgba(0,0,0,0.18)';
   ctx.lineWidth = 0.5;
   for (let i = 0; i < 8; i++) {

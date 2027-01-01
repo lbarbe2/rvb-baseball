@@ -263,7 +263,7 @@ function buildLobby() {
           <span class="swatch" style="background:#b8c1cb"></span>grey +${POINTS.hit},
           <span class="swatch" style="background:var(--yellow)"></span>yellow +${POINTS.good},
           <span class="swatch" style="background:var(--green)"></span>green home run +${POINTS.homerun}.</li>
-        <li>The zone with most of the ball counts (green also counts as yellow). Touching the <span style="color:#ff8a95">red edge</span> is a foul and the same pair goes again. Two fouls in a row count as a miss.</li>
+        <li>The zone with most of the ball counts (green also counts as yellow). Touching the <span style="color:#ff8a95">red edge</span> or landing on the <span style="color:#ff8a95">red handle</span> (where the hands grip) is a foul and the same pair goes again. Two fouls in a row count as a miss.</li>
       </ul>
     </div>
     <button class="link" id="leave">Leave room</button>
