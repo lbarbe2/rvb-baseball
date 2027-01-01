@@ -1,8 +1,9 @@
 // Canvas drawing for the field, ball and bat. Shapes match geometry.js exactly,
 // so what players see is what gets scored.
-import { BOX, BALL_R, BAT } from './geometry.js';
+import { BOX, BALL_R, BAT, batHalf, batExtent } from './geometry.js';
 
-export const VIEW = { x0: -50, y0: -36, x1: 150, y1: 142 }; // centred on the box; the bat may stick out either side
+// Centred on the box. Bat parts far outside the box can never meet the ball, so they may go off screen.
+export const VIEW = { x0: -25, y0: -36, x1: 125, y1: 142 };
 export const COLORS = { red: '#ff4d5e', blue: '#3d8bff' };
 
 export function fitView(canvas) {
@@ -66,14 +67,20 @@ export function hexA(hex, a) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
-function capsule(ctx, bat, r, dx = 0) {
-  const ax = bat.x + BAT.x0 + dx, bx = bat.x + BAT.x1 + dx, y = bat.y;
+// Outline of the bat (grown by `pad`), traced from the same shape used for scoring.
+function batPath(ctx, bat, pad = 0, dx = 0) {
+  const { left, right } = batExtent(pad);
+  const step = 0.5;
+  const top = [], bottom = [];
+  for (let x = left; x <= right + 1e-6; x += step) {
+    const h = batHalf(Math.min(x, right), pad);
+    if (h < 0) continue;
+    top.push([bat.x + dx + x, bat.y - h]);
+    bottom.push([bat.x + dx + x, bat.y + h]);
+  }
   ctx.beginPath();
-  ctx.moveTo(ax, y - r);
-  ctx.lineTo(bx, y - r);
-  ctx.arc(bx, y, r, -Math.PI / 2, Math.PI / 2);
-  ctx.lineTo(ax, y + r);
-  ctx.arc(ax, y, r, Math.PI / 2, (3 * Math.PI) / 2);
+  top.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  for (let i = bottom.length - 1; i >= 0; i--) ctx.lineTo(bottom[i][0], bottom[i][1]);
   ctx.closePath();
 }
 
@@ -83,7 +90,7 @@ export function drawBat(ctx, bat, { alpha = 1, dx = 0, highlight = null, glow = 
   ctx.save();
   ctx.globalAlpha = alpha;
   // foul ring
-  capsule(ctx, bat, BAT.r + BAT.foul, dx);
+  batPath(ctx, bat, BAT.foul, dx);
   ctx.fillStyle = highlight === 'foul' ? `rgba(255,90,90,${0.25 + 0.35 * glow})` : 'rgba(255,90,90,0.14)';
   ctx.fill();
   ctx.setLineDash([1.6, 1.4]);
@@ -92,8 +99,8 @@ export function drawBat(ctx, bat, { alpha = 1, dx = 0, highlight = null, glow = 
   ctx.stroke();
   ctx.setLineDash([]);
   // grey body
-  capsule(ctx, bat, BAT.r, dx);
-  const g = ctx.createLinearGradient(0, bat.y - BAT.r, 0, bat.y + BAT.r);
+  batPath(ctx, bat, 0, dx);
+  const g = ctx.createLinearGradient(0, bat.y - BAT.barrelH, 0, bat.y + BAT.barrelH);
   g.addColorStop(0, ghost ? 'rgba(200,210,220,0.55)' : 'rgba(210,218,228,0.92)');
   g.addColorStop(1, ghost ? 'rgba(120,130,140,0.55)' : 'rgba(130,140,152,0.92)');
   ctx.fillStyle = g;
@@ -103,9 +110,9 @@ export function drawBat(ctx, bat, { alpha = 1, dx = 0, highlight = null, glow = 
   // handle grip lines (decoration inside the grey zone)
   ctx.strokeStyle = 'rgba(0,0,0,0.18)';
   ctx.lineWidth = 0.5;
-  for (let i = 0; i < 5; i++) {
-    const x = bat.x + BAT.x0 + dx - 2 + i * 2.6;
-    ctx.beginPath(); ctx.moveTo(x, bat.y - BAT.r + 1.5); ctx.lineTo(x + 1.2, bat.y + BAT.r - 1.5); ctx.stroke();
+  for (let i = 0; i < 8; i++) {
+    const x = bat.x + BAT.handleX + dx + 4 + i * 2.8;
+    ctx.beginPath(); ctx.moveTo(x, bat.y - BAT.handleH + 0.6); ctx.lineTo(x + 1.2, bat.y + BAT.handleH - 0.6); ctx.stroke();
   }
   // yellow sweet spot
   ctx.beginPath();

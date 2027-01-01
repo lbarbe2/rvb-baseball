@@ -5,21 +5,46 @@ export const BOX = { w: 100, h: 130 };
 export const BALL_R = 7;
 
 // The bat is placed by the centre of its green circle (gx, gy).
-// It always lies horizontally: handle to the left, barrel to the right.
+// It always lies horizontally: knob and thin handle to the left, thick barrel to the right,
+// shaped like a real bat. All x values are offsets from the green circle's centre.
+// Real sizes for comparison (MLB): strike zone 17 in wide and about 2 ft tall, bat 33-34 in
+// long with a barrel up to 2.6 in thick, ball about 2.9 in across. A real bat would be twice
+// as wide as the box and thinner than the ball, so the game bat is shorter and thicker.
 export const BAT = {
-  // capsule (rounded bar): a segment from gx+x0 to gx+x1 with radius r
-  x0: -36,
-  x1: 8,
-  r: 8,
-  // yellow oval (sweet spot), centred at gx+yx
-  yx: -2,
-  yrx: 15,
-  yry: 6.5,
+  knobX: -66, knobR: 5,     // knob at the end of the handle
+  handleX: -66, handleH: 3.5, // handle runs from the knob...
+  taperX: -38,               // ...to here, then widens...
+  barrelX: -16, barrelH: 14, // ...to the full barrel from here...
+  endX: 18,                  // ...to here, with a rounded end
+  // yellow oval (sweet spot) in the barrel, centred at gx+yx
+  yx: -1,
+  yrx: 24,
+  yry: 11.5,
   // green circle, same size as the ball
   gr: BALL_R,
   // foul ring: a band this wide around the bat's outline
   foul: 5,
 };
+
+// Half the bat's thickness at offset dx from the green centre, grown by `pad`.
+// Returns -1 where the bat isn't.
+export function batHalf(dx, pad = 0) {
+  const B = BAT;
+  let h = -1;
+  if (dx >= B.handleX && dx <= B.endX) {
+    let core;
+    if (dx <= B.taperX) core = B.handleH;
+    else if (dx <= B.barrelX) core = B.handleH + (B.barrelH - B.handleH) * ((dx - B.taperX) / (B.barrelX - B.taperX));
+    else core = B.barrelH;
+    h = core + pad;
+  }
+  const circ = (cx, r) => { const d = dx - cx; return Math.abs(d) <= r ? Math.sqrt(r * r - d * d) : -1; };
+  h = Math.max(h, circ(B.knobX, B.knobR + pad), circ(B.endX, B.barrelH + pad));
+  return h;
+}
+export function batExtent(pad = 0) {
+  return { left: BAT.knobX - BAT.knobR - pad, right: BAT.endX + BAT.barrelH + pad };
+}
 
 export const POINTS = { miss: 3, hit: 1, good: 3, homerun: 10 };
 
@@ -35,23 +60,17 @@ export function clampBat(p) {
   return { x: clamp(p.x, BAT.gr, BOX.w - BAT.gr), y: clamp(p.y, BAT.gr, BOX.h - BAT.gr) };
 }
 
-// Distance from point to the bat's core segment.
-function segDist(px, py, bat) {
-  const ax = bat.x + BAT.x0, bx = bat.x + BAT.x1;
-  const cx = clamp(px, ax, bx);
-  return Math.hypot(px - cx, py - bat.y);
+function inShape(px, py, bat, pad) {
+  const h = batHalf(px - bat.x, pad);
+  return h >= 0 && Math.abs(py - bat.y) <= h;
 }
-
-export function inBat(px, py, bat) { return segDist(px, py, bat) <= BAT.r; }
+export function inBat(px, py, bat) { return inShape(px, py, bat, 0); }
 export function inYellow(px, py, bat) {
   const dx = (px - (bat.x + BAT.yx)) / BAT.yrx, dy = (py - bat.y) / BAT.yry;
   return dx * dx + dy * dy <= 1 && inBat(px, py, bat);
 }
 export function inGreen(px, py, bat) { return Math.hypot(px - bat.x, py - bat.y) <= BAT.gr; }
-export function inFoulRing(px, py, bat) {
-  const d = segDist(px, py, bat);
-  return d > BAT.r && d <= BAT.r + BAT.foul;
-}
+export function inFoulRing(px, py, bat) { return !inBat(px, py, bat) && inShape(px, py, bat, BAT.foul); }
 
 // Sample points spread evenly over the ball's area (built once).
 const SAMPLES = (() => {
@@ -83,7 +102,7 @@ export function scorePitch(ball, bat) {
   const n = SAMPLES.length;
   const shares = { green: g / n, yellow: y / n, bat: b / n, foul: f / n };
   // exact touch test so a tiny graze still counts as a foul
-  const touches = segDist(ball.x, ball.y, bat) < BAT.r + BAT.foul + BALL_R;
+  const touches = inShape(ball.x, ball.y, bat, BAT.foul + BALL_R);
   let result;
   if (shares.green > 0.5) result = 'homerun';
   else if (shares.yellow > 0.5) result = 'good';

@@ -12,7 +12,8 @@ This is the first of the planned minigames for the Red vs Blue party game.
 5. A coin flip in team colours picks who pitches first.
 6. Each turn pairs one pitcher with one batter, drawn at random:
    - the **pitcher** drags a ball shadow anywhere inside the box;
-   - the **batter** drags a level bat whose green circle must stay inside the box;
+   - the **batter** drags a level bat, shaped like a real one (thin handle, thick barrel),
+     whose green circle must stay inside the box;
    - neither sees the other's pick until the reveal animation.
 7. Sides switch once every player on both teams has had a turn. The smaller team
    repeats random players. Each half and each round draws new random pairs
@@ -39,8 +40,8 @@ These fill gaps in the design and are easy to change in `js/geometry.js` and `js
 - **Timer:** 15 seconds to pick by default (host can set 5 to 60). If time runs out,
   the game uses where the player last left their shadow, or a random spot if they never moved it.
 - The starter team pitches first in every round.
-- With random guesses the bat misses about 4 times in 5 and scores about 1 time in 15,
-  so pitchers score most points. Both teams pitch equally often, so it stays fair.
+- With random guesses the bat touches the ball about 3 times in 10 and scores about
+  1 time in 7, so pitchers still score most points. Both teams pitch equally often, so it stays fair.
 
 ## How phones connect (no accounts)
 
@@ -84,3 +85,11 @@ JSDOM_DIR=<folder with node_modules/jsdom> node test/ui-smoke.mjs   # plays a pr
 - `js/render.js`: drawing and animations
 - `js/app.js`: screens and controls
 - `js/vendor/peerjs.min.js`: PeerJS 1.5.4 (MIT licence)
+
+## Sizes compared with real baseball
+
+A real strike zone is about 17 in wide (the width of home plate) and about 2 ft tall.
+A bat is usually 33-34 in long with a barrel up to 2.6 in thick, and the ball is about 2.9 in across.
+So a real bat is twice as wide as the box and thinner than the ball. The game keeps the
+ball about the same size as in real life compared with the box, but makes the bat about as
+long as the box and its barrel about twice the ball's width, so hitting is possible.

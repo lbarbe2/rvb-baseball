@@ -21,9 +21,18 @@ console.log('Geometry');
 const bat = { x: 50, y: 60 };
 await test('ball on the green circle is a homerun', () => assert.equal(scorePitch({ x: 50, y: 60 }, bat).result, 'homerun'));
 await test('ball slightly off green but inside yellow is a good hit', () => assert.equal(scorePitch({ x: 50 - 9, y: 60 }, bat).result, 'good'));
-await test('ball on the handle is a hit', () => assert.equal(scorePitch({ x: 50 - 30, y: 60 }, bat).result, 'hit'));
-await test('ball grazing the edge is a foul', () => assert.equal(scorePitch({ x: 50 - 20, y: 60 + BAT.r + 6 }, bat).result, 'foul'));
-await test('ball just outside the foul ring is a miss', () => assert.equal(scorePitch({ x: 50 - 20, y: 60 + BAT.r + BAT.foul + BALL_R + 0.5 }, bat).result, 'miss'));
+await test('ball on the barrel but outside the yellow is a hit', () => assert.equal(scorePitch({ x: 50, y: 60 + 12 }, bat).result, 'hit'));
+await test('ball only half on the thin handle is a foul', () => assert.equal(scorePitch({ x: 50 - 50, y: 60 + 6 }, bat).result, 'foul'));
+await test('ball grazing the barrel edge is a foul', () => assert.equal(scorePitch({ x: 50, y: 60 + BAT.barrelH + 6 }, bat).result, 'foul'));
+await test('ball just outside the foul ring is a miss', () => assert.equal(scorePitch({ x: 50, y: 60 + BAT.barrelH + BAT.foul + BALL_R + 0.5 }, bat).result, 'miss'));
+await test('green circle fits inside the yellow oval, and the oval inside the bat', async () => {
+  const { inYellow, inBat } = await import('../js/geometry.js');
+  for (let a = 0; a < Math.PI * 2; a += 0.05) {
+    assert.ok(inYellow(bat.x + Math.cos(a) * BAT.gr * 0.999, bat.y + Math.sin(a) * BAT.gr * 0.999, bat), 'green inside yellow');
+    const ex = bat.x + BAT.yx + Math.cos(a) * BAT.yrx * 0.999, ey = bat.y + Math.sin(a) * BAT.yry * 0.999;
+    assert.ok(inBat(ex, ey, bat), 'yellow inside the bat');
+  }
+});
 await test('ball far away is a miss', () => assert.equal(scorePitch({ x: 90, y: 120 }, { x: 10, y: 10 }).result, 'miss'));
 await test('ball is kept inside the box', () => {
   assert.deepEqual(clampBall({ x: -50, y: 999 }), { x: BALL_R, y: BOX.h - BALL_R });
@@ -143,7 +152,7 @@ await test('a foul is replayed and two in a row count as a miss', async () => {
   const step = () => { game.endsAt = 1; game.tick(); };
   step(); step(); // coin -> intro -> pick
   assert.equal(game.phase, 'pick');
-  const foulBall = { x: 30, y: 60 + BAT.r + 6 };
+  const foulBall = { x: 50, y: 60 + BAT.barrelH + 6 };
   game.lock('p', foulBall); game.lock('b', { x: 50, y: 60 });
   assert.equal(game.last.result, 'foul');
   assert.equal(game.score.red + game.score.blue, 0);
