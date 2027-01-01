@@ -1,30 +1,29 @@
 // Field geometry and pitch scoring. Pure functions, no DOM.
-// World units: the strike box is 80 wide and 104 tall, origin top-left.
-// The ball is about 17% of the box's width, as in real baseball.
+// World units: the strike box is 60 wide and 78 tall, origin top-left.
 
-export const BOX = { w: 80, h: 104 };
+export const BOX = { w: 60, h: 78 };
 export const BALL_R = 7;
 
 // The bat is placed by the centre of its green circle (gx, gy).
-// It always lies horizontally: knob and thin handle to the left, thick barrel to the right,
-// with smooth curves like a real bat. All x values are offsets from the green circle's centre.
-// Real sizes for comparison (MLB): strike zone 17 in wide and about 2 ft tall, bat 33-34 in
-// long with a barrel up to 2.6 in thick, ball about 2.9 in across. A real bat would be twice
-// as wide as the box and thinner than the ball, so the game bat is shorter and thicker.
+// It always lies horizontally: knob and taped grip to the left, barrel to the right.
+// Shaped after a real bat: long and slim, with a long straight taper from the barrel down
+// to a handle about 2/5 of the barrel's width, a small flared knob and a rounded end.
+// The barrel is kept just wide enough for the ball-sized green circle to fit inside the yellow.
+// All x values are offsets from the green circle's centre.
 export const BAT = {
-  knobX: -66, knobRX: 2.6, knobRY: 5.6, // knob: a flat disc at the end of the handle
-  handleH0: 2.8, handleH1: 3.6,          // handle thickens slightly from knob to flare
-  taperX: -40,                           // the flare into the barrel starts here...
-  barrelX: -12, barrelH: 14,             // ...and reaches full barrel thickness here
-  endX: 14, capA: 11,                    // barrel ends in a rounded cap this long
+  knobX: -162, knobRX: 3, knobRY: 5.6,   // knob: a small flared disc at the end of the handle
+  handleH0: 3.3, handleH1: 3.7,          // grip, slightly thicker towards the taper
+  taperX: -110,                          // grip ends here (grip and knob count as foul)...
+  barrelX: -20, barrelH: 9,              // ...long straight taper up to the full barrel here
+  endX: 20, capA: 8,                     // barrel ends in a rounded cap this long
   // yellow oval (sweet spot) in the barrel, centred at gx+yx
   yx: -1,
-  yrx: 24,
-  yry: 11.5,
+  yrx: 20,
+  yry: 8.2,
   // green circle, same size as the ball
   gr: BALL_R,
   // foul ring: a band this wide around the bat's outline
-  foul: 5,
+  foul: 4,
 };
 
 const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
@@ -38,7 +37,11 @@ export function batHalf(dx, pad = 0) {
   if (dx >= B.knobX && dx <= B.endX) {
     let core;
     if (dx <= B.taperX) core = B.handleH0 + (B.handleH1 - B.handleH0) * ((dx - B.knobX) / (B.taperX - B.knobX));
-    else if (dx <= B.barrelX) core = B.handleH1 + (B.barrelH - B.handleH1) * smoother((dx - B.taperX) / (B.barrelX - B.taperX));
+    else if (dx <= B.barrelX) {
+      // mostly straight, with softened ends so the outline has no sharp corners
+      const t = (dx - B.taperX) / (B.barrelX - B.taperX);
+      core = B.handleH1 + (B.barrelH - B.handleH1) * (0.75 * t + 0.25 * smoother(t));
+    }
     else core = B.barrelH;
     h = core + pad;
   }

@@ -3,7 +3,8 @@
 import { BOX, BALL_R, BAT, batHalf, batExtent } from './geometry.js';
 
 // Centred on the box. Bat parts far outside the box can never meet the ball, so they may go off screen.
-export const VIEW = { x0: BOX.w / 2 - 70, y0: -30, x1: BOX.w / 2 + 70, y1: BOX.h + 14 };
+// The bat's long handle points left, so the view leaves more room on that side.
+export const VIEW = { x0: -135, y0: -30, x1: BOX.w + 25, y1: BOX.h + 14 };
 export const COLORS = { red: '#ff4d5e', blue: '#3d8bff' };
 
 export function fitView(canvas) {
@@ -34,8 +35,8 @@ export function drawBox(ctx, t, { glow = 0, team = null } = {}) {
   // home plate under the box
   ctx.fillStyle = 'rgba(255,255,255,0.10)';
   ctx.beginPath();
-  const cx = BOX.w / 2, py = BOX.h + 3;
-  ctx.moveTo(cx - 12, py); ctx.lineTo(cx + 12, py); ctx.lineTo(cx + 12, py + 4); ctx.lineTo(cx, py + 8); ctx.lineTo(cx - 12, py + 4); ctx.closePath();
+  const cx = BOX.w / 2, py = BOX.h + 3, hw = BOX.w * 0.15;
+  ctx.moveTo(cx - hw, py); ctx.lineTo(cx + hw, py); ctx.lineTo(cx + hw, py + 4); ctx.lineTo(cx, py + 8); ctx.lineTo(cx - hw, py + 4); ctx.closePath();
   ctx.fill();
   // box
   const r = 4;
@@ -119,8 +120,9 @@ export function drawBat(ctx, bat, { alpha = 1, dx = 0, highlight = null, glow = 
   // handle grip lines
   ctx.strokeStyle = 'rgba(0,0,0,0.18)';
   ctx.lineWidth = 0.5;
-  for (let i = 0; i < 8; i++) {
-    const x = bat.x + BAT.knobX + dx + 4 + i * 2.8;
+  const grips = Math.floor((BAT.taperX - BAT.knobX - 6) / 3.2);
+  for (let i = 0; i < grips; i++) {
+    const x = bat.x + BAT.knobX + dx + 4 + i * 3.2;
     const hh = batHalf(x - bat.x - dx);
     ctx.beginPath(); ctx.moveTo(x, bat.y - hh + 0.6); ctx.lineTo(x + 1.2, bat.y + hh - 0.6); ctx.stroke();
   }
